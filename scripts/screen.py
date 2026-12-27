@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
 """SiftRank command line entry point.
 
+v1.2 primary path: author `/app/output/result.json` directly and optionally run
+`validate`.  The original judgment-card pipeline remains available as an
+optional audited path.
+
 Usage (runtime defaults):
+  # primary
+  python3 /skills/weekly-skill/scripts/screen.py validate
+  # optional audited pipeline
   python3 /skills/weekly-skill/scripts/screen.py prepare
   python3 /skills/weekly-skill/scripts/screen.py show --batch 1
   python3 /skills/weekly-skill/scripts/screen.py assemble
@@ -34,7 +41,7 @@ from lit_screen import (  # noqa: E402
     readiness,
     show_batch,
 )
-from lit_output import assemble, check, commit, extract_contract_from_raw, print_summary  # noqa: E402
+from lit_output import assemble, check, commit, extract_contract_from_raw, print_summary, validate_direct  # noqa: E402
 
 DEFAULT_INPUT = "/input"
 DEFAULT_WORK = "/app/work"
@@ -67,11 +74,13 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     if intake.get("errors"):
         print("errors: " + "; ".join(intake["errors"][:8]))
     print("")
-    print("NEXT: read %s and %s/packet.md; then for each batch run:" % (Path(args.input) / "case.json", args.work))
-    print("  python3 %s show --work %s --batch 1" % (Path(__file__).resolve(), args.work))
-    print("Write judgement cards to %s/judgments.d/batch-NN.json." % args.work)
-    print("After all batches: python3 %s assemble --input %s --work %s --out %s" % (
+    print("PRIMARY (v1.2): read %s and %s/packet.md (plus task.md), judge the records and write %s/result.json directly." % (
+        Path(args.input) / "case.json", args.work, args.out))
+    print("  The judgement cards / assemble / commit / check flow is OPTIONAL (audited pipeline); see README.md.")
+    print("  Optional direct self-check: python3 %s validate --input %s --work %s --out %s" % (
         Path(__file__).resolve(), args.input, args.work, args.out))
+    print("OPTIONAL audited pipeline: python3 %s show --work %s --batch 1  -> write cards -> assemble -> commit -> check" % (
+        Path(__file__).resolve(), args.work))
     return 0
 
 
@@ -164,6 +173,28 @@ def cmd_check(args: argparse.Namespace) -> int:
     return 0 if res.get("pass") else 1
 
 
+def cmd_validate(args: argparse.Namespace) -> int:
+    config = load_config()
+    res = validate_direct(Path(args.input), Path(args.work), Path(args.out), config,
+                          result_path=Path(args.result) if args.result else None)
+    if args.json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+    else:
+        print("SiftRank validate — pass=%s errors=%s warnings=%s" % (
+            res.get("pass"), len(res.get("errors", [])), len(res.get("warnings", []))))
+        print("case_id=%s; input_records=%s covered=%s; quotes verified=%s found=%s" % (
+            res.get("case_id"), res.get("input_records"), res.get("covered_records"),
+            (res.get("quotes") or {}).get("verified"), (res.get("quotes") or {}).get("found")))
+        for e in res.get("errors", []):
+            print("ERROR: " + e)
+        for w in res.get("warnings", []):
+            print("WARN: " + w)
+        if res.get("result_path"):
+            print("result: " + str(res["result_path"]))
+        print("report: %s" % (Path(args.work) / "direct_validate.json"))
+    return 0 if res.get("pass") else 1
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="screen.py", description="SiftRank — evidence-grounded literature screening and explainable ranking (%s)" % VERSION)
     parser.add_argument("--version", action="version", version="SiftRank " + VERSION)
@@ -208,6 +239,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--out", default=DEFAULT_OUT)
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_check)
+
+    p = sub.add_parser("validate", help="loose input-grounded validation of a directly authored result.json (v1.2 focused path)")
+    p.add_argument("--input", default=DEFAULT_INPUT)
+    p.add_argument("--work", default=DEFAULT_WORK)
+    p.add_argument("--out", default=DEFAULT_OUT)
+    p.add_argument("--result", default="", help="optional explicit result.json path")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_validate)
 
     args = parser.parse_args(argv)
     if not getattr(args, "func", None):

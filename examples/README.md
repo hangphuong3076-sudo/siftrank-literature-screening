@@ -5,6 +5,11 @@ benchmark data and not prepared answers. All authors, journals, titles, records 
 DOIs are invented (DOIs start with `10.5555/`); the labels, duplicate exports and
 conflicting opinions are synthetic fixtures used to test SiftRank's mechanics.
 
+> **v1.2 note:** these examples and `scripts/selftest.py` exercise the original
+> judgment-card + deterministic pipeline (now the optional audited path). The default
+> v1.2 path is direct authoring in `SKILL.md`, checked by `scripts/screen.py validate`;
+> a direct `result.json` can also be validated against any of these synthetic inputs.
+
 ## Cases
 
 | name | what it tests |

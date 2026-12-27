@@ -538,7 +538,8 @@ def _compact_evidence(evidence: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         out.append({
             "criterion": e.get("criterion"), "verdict": e.get("verdict"),
             "quote": e.get("quote", ""), "field": e.get("verified_field", ""),
-            "verified": bool(e.get("verified")), "start": e.get("start"), "end": e.get("end"),
+            "verified": bool(e.get("verified")), "contiguous": bool(e.get("contiguous", True)),
+            "start": e.get("start"), "end": e.get("end"),
         })
     return out
 
@@ -935,6 +936,26 @@ def build_canonical_result(intake: Dict[str, Any], screened: Dict[str, Any], con
         "result_hash_excludes": ["determinism.result_digest", "self_check", "contract_compliance", "canonical_values"],
         "note": "No timestamps, random ids or wall-clock fields are written; same inputs + same judgment files => byte-identical canonical result.",
     }
+    # Put the reviewer-facing answers first; the large full `candidates` audit
+    # stays later (the compact screening_results/ranked/top_k views come early).
+    priority = [
+        "schema", "skill_version", "case_id", "status", "status_canonical", "status_reason", "summary",
+        "research_question", "scope", "input_shape", "queries", "query_source", "k", "k_source", "counts",
+        "top_k", "ranked_candidates", "main_result", "screening_results", "kept_records", "pending_records",
+        "excluded_records", "duplicate_records", "criteria", "criteria_list", "evidence",
+        "duplicate_groups", "companion_links", "review_links", "conflicts", "review_queue",
+        "tie_groups", "boundary_tie", "top_k_tied_extra", "k_shortfall", "stability", "method",
+        "uncertainties", "limitations", "warnings", "errors", "resources", "input_files",
+        "links_applied", "change_records", "contract", "candidates", "determinism",
+    ]
+    ordered = OrderedDict()
+    for key in priority:
+        if key in result:
+            ordered[key] = result[key]
+    for key, value in result.items():
+        if key not in ordered:
+            ordered[key] = value
+    result = ordered
     # semantic digest over a copy without the digest itself
     digest_payload = {k: v for k, v in result.items() if k not in {"determinism"}}
     result["determinism"]["result_digest"] = sha256_text(json.dumps(digest_payload, ensure_ascii=False, sort_keys=True, default=str))
@@ -2517,6 +2538,1355 @@ def check(input_dir: Path, work_dir: Path, out_dir: Path, config: Optional[Dict[
     return checks
 
 
+# --------------------------------------------------------------------------- #
+# loose validator for directly authored result.json (v1.2 focused path)
+# --------------------------------------------------------------------------- #
+
+
+_Q_HARD = {"quote", "quotes", "evidence_quote", "evidence_quotes", "snippet", "snippets",
+           "verbatim_quote", "source_quote"}
+_Q_SOFT = {"evidence", "evidence_text", "evidence_fragment", "evidence_fragments"}
+_ID_OWNER = {"id", "ids", "member_id", "member_ids", "paper_id", "paper_ids", "record_id",
+             "record_ids", "candidate_id", "candidate_ids", "source_id", "source_ids",
+             "primary_id", "preferred_citation", "rid", "rids"}
+_RANK_KEYS = {"ranking", "rankings", "ranked_candidates", "ranked_records", "ranked_papers",
+              "ordered_records", "ordered_candidates", "priority_ranking", "top_k_papers",
+              "top_k_records", "topk_papers", "screening_ranked", "ranked_results",
+              "top_k", "topk", "priority_order", "final_order", "recommended_order",
+              "ranking_list", "ranked", "ordered", "sorted_records", "top_candidates"}
+_RECORD_CONTAINER_KEYS = {"records", "candidates", "papers", "works", "articles", "publications",
+                          "screening_results", "candidate_records", "full_records", "record_list",
+                          "records_all", "screened_records", "candidate_papers", "item_list",
+                          "documents", "entries", "candidate_entries", "all_records"}
+_DECISION_FIELDS = {"decision", "decision_canonical", "screening_decision", "label", "label_name",
+                    "relevance_level", "relevance", "case_label", "classification", "eligibility",
+                    "eligible", "include", "exclude", "screening_label", "decision_status",
+                    "screen_decision", "final_decision", "final_label", "recommendation",
+                    "recommendation_label", "verdict", "relevance_label", "priority_label",
+                    "suggested_label", "suggestion", "screening_result"}
+_DECISION_KEYS = ("decision_canonical", "decision", "screening_decision", "label",
+                  "relevance_level", "relevance", "case_label")
+_LAYER = {
+    "include": 0, "included": 0, "keep": 0, "kept": 0, "retain": 0, "retained": 0,
+    "accept": 0, "accepted": 0, "direct": 0, "directly_relevant": 0, "core": 0,
+    "core_evidence": 0, "relevant": 0,
+    "pending": 1, "maybe": 1, "uncertain": 1, "undetermined": 1, "needs_review": 1,
+    "review": 1, "indirect": 1, "indirectly_relevant": 1, "method_reference": 1,
+    "background": 1, "unknown": 1,
+    "exclude": 2, "excluded": 2, "reject": 2, "rejected": 2, "unrelated": 2,
+    "irrelevant": 2, "not_relevant": 2, "off_topic": 2, "none": 2,
+}
+_CANONICAL_LAYER_WORDS = {"include", "included", "keep", "kept", "retain", "retained",
+                          "pending", "maybe", "uncertain", "exclude", "excluded",
+                          "reject", "rejected"}
+
+
+def _norm_doi_token(s: Any) -> str:
+    x = str(s or "").strip().lower()
+    x = re.sub(r"^https?://(dx\.)?doi\.org/", "", x)
+    return x.rstrip(".,;)]}").strip()
+
+
+def _looks_like_doi(s: Any) -> bool:
+    return bool(re.match(r"^10\.\d{4,9}/\S+$", _norm_doi_token(s), flags=re.I))
+
+
+def _extract_dois_from_text(text: str) -> set:
+    """Extract DOIs while keeping balanced internal parentheses (e.g.
+    `10.5555/review(a)b`) and stripping unmatched trailing brackets."""
+    out = set()
+    for m in re.finditer(r"10\.\d{4,9}/[^\s\"'<>\],;}]*", text or "", flags=re.I):
+        s = m.group(0).strip().rstrip(".,;:")
+        while s.endswith(")") and s.count("(") < s.count(")"):
+            s = s[:-1]
+        while s.endswith("]") and s.count("[") < s.count("]"):
+            s = s[:-1]
+        if _looks_like_doi(s):
+            out.add(_norm_doi_token(s))
+    return out
+
+
+def _case_ranking_override(input_dir: Path, intake: Dict[str, Any]) -> bool:
+    """True when the case/task declares its own ranking/sorting/scoring rule.
+    In that case the validator must not enforce the Skill's default
+    decision-layer order as a hard error."""
+    case_rel = intake.get("case_file")
+    p = (input_dir / str(case_rel)) if case_rel else (input_dir / "case.json")
+    if not p.exists():
+        p = input_dir / "case.json"
+    if not p.exists():
+        return False
+    try:
+        obj, err = load_json_file(p)
+    except Exception:
+        obj, err = None, "error"
+    case_override = False
+    if not err and isinstance(obj, (dict, list)):
+        pass
+    else:
+        obj = None
+    rule_keys = {"ranking_rules", "ranking_rule", "ranking_criteria", "ranking_standard",
+                 "ranking_guideline", "sort_by", "sort_order", "sorting", "ranking_scoring",
+                 "score_formula", "ranking_formula", "rank_by", "order_by", "rank", "ranked",
+                 "sort_key", "priority_order", "scoring_rubric", "scoring"}
+    guideline_keys = {"annotation_guideline", "annotation_standard", "relevance_criteria",
+                      "label_definitions", "labeling_guide", "labelling_guide", "rubric",
+                      "screening_rules", "codebook"}
+    skip_keys = {"output_contract", "output_contracts", "output_schema", "required_outputs",
+                 "output_fields", "result_contract", "contract", "properties",
+                 "candidates", "records", "papers", "works", "hits", "items", "documents",
+                 "literature", "corpus", "search_results", "results", "materials",
+                 "gold", "expected", "answers", "whiteboard", "reference_answer"}
+
+    def visit(o: Any) -> bool:
+        if isinstance(o, dict):
+            for k, v in o.items():
+                kn = _snake_field(k)
+                if kn in skip_keys:
+                    continue
+                if kn in rule_keys:
+                    return True
+                if kn in guideline_keys and isinstance(v, str) and re.search(
+                        r"rank|sort|order|排序|顺序|优先|名次|score|分数|评分", v, flags=re.I):
+                    return True
+                if visit(v):
+                    return True
+        elif isinstance(o, list):
+            for v in o:
+                if visit(v):
+                    return True
+        return False
+
+    if obj is not None:
+        case_override = visit(obj)
+    if case_override:
+        return True
+    # Task prose may define the order instead of case.json (e.g. "Rank all
+    # papers by publication year ascending, regardless of screening decision").
+    task_paths = [input_dir / "task.md"]
+    task_rel = intake.get("task_md_rel")
+    if task_rel:
+        task_paths.insert(0, input_dir / str(task_rel))
+    task_text = ""
+    for tp in task_paths:
+        if tp.exists():
+            try:
+                task_text, _ = read_text_file(tp)
+            except Exception:
+                task_text = ""
+            break
+    if task_text:
+        patterns = [
+            r"\b(?:rank|sort|order)\b[^.\n]{0,100}\bby\b",
+            r"\b(?:rank|sort|order)\s+(?:all\s+)?(?:papers|records|candidates|results|items)\b",
+            r"regardless of (?:the )?(?:screening )?(?:decision|label|outcome|result)",
+            r"ranking_rules|ranking_rule|sort_by|sort_order|排序规则|排序口径",
+            r"按[^。\n]{0,30}(?:排序|排列|顺序)",
+            r"根据[^。\n]{0,30}(?:排序|排列|顺序)",
+            r"无论[^。\n]{0,30}(?:决策|判定|标签|结果|是否纳入)",
+        ]
+        if any(re.search(pat, task_text, flags=re.I) for pat in patterns):
+            return True
+    return False
+
+
+def _iter_scalars(obj: Any) -> Iterable[Any]:
+    if isinstance(obj, dict):
+        for v in obj.values():
+            yield from _iter_scalars(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from _iter_scalars(v)
+    elif isinstance(obj, (str, int, float, bool)):
+        yield obj
+
+
+_NON_EVIDENCE_KEYS = {
+    "gold", "gold_label", "gold_standard", "expected", "expected_label", "answer",
+    "answers", "whiteboard", "ground_truth", "reference_label", "reference_answer",
+    "benchmark", "annotation_guideline", "annotation_standard", "annotation_guidelines",
+    "relevance_criteria", "label_definitions", "labeling_guide", "labelling_guide",
+    "rubric", "codebook", "screening_rules", "output_contract", "output_schema",
+    "required_outputs", "output_fields", "result_contract", "inclusion_criteria",
+    "exclusion_criteria", "criteria", "eligibility", "pico",
+}
+
+
+def _evidence_materials_text(input_dir: Path, intake: Dict[str, Any]) -> str:
+    """Text from supplied material files that may legitimately ground an
+    evidence quote, excluding case/task/gold/standard/contract files and
+    reference-like subtrees.  Candidate records are verified separately."""
+    input_dir = Path(input_dir)
+    case_file = str(intake.get("case_file") or "case.json").replace("\\", "/")
+    task_rel = str(intake.get("task_md_rel") or "task.md").replace("\\", "/")
+    skip_names = ("task.md", "interface-example", "execution-contract", "interface_example",
+                  "execution_contract", "gold", "expected", "answer", "whiteboard",
+                  "ground_truth", "annotation", "criteria", "rubric", "codebook",
+                  "labeling", "labelling", "contract")
+    text_exts = {".md", ".markdown", ".txt", ".csv", ".tsv", ".xml", ".yaml", ".yml",
+                 ".html", ".htm", ".bib", ".ris", ".nbib", ".json", ".jsonl"}
+
+    def strip_refs(o: Any) -> Any:
+        if isinstance(o, dict):
+            return {k: strip_refs(v) for k, v in o.items()
+                    if _snake_field(k) not in _NON_EVIDENCE_KEYS}
+        if isinstance(o, list):
+            return [strip_refs(v) for v in o]
+        return o
+
+    parts: List[str] = []
+    try:
+        for p in input_dir.rglob("*"):
+            if not p.is_file():
+                continue
+            rel = str(p.relative_to(input_dir)).replace("\\", "/").lower()
+            if rel == case_file.lower() or rel == task_rel.lower():
+                continue
+            if any(tok in rel for tok in skip_names):
+                continue
+            if p.suffix.lower() not in text_exts or p.stat().st_size > 8_000_000:
+                continue
+            if p.suffix.lower() == ".json":
+                obj, err = load_json_file(p)
+                if not err and isinstance(obj, (dict, list)):
+                    parts.append(json.dumps(strip_refs(obj), ensure_ascii=False))
+            else:
+                try:
+                    parts.append(p.read_text(encoding="utf-8", errors="ignore"))
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    return "\n".join(parts)
+
+
+def _token_strings(v: Any) -> List[str]:
+    if isinstance(v, (str, int, float)) and not isinstance(v, bool):
+        return [str(v).strip()]
+    if isinstance(v, list):
+        out: List[str] = []
+        for x in v:
+            if isinstance(x, (str, int, float)) and not isinstance(x, bool):
+                out.append(str(x).strip())
+            elif isinstance(x, dict):
+                for k in ("id", "record_id", "paper_id", "candidate_id", "source_id"):
+                    if k in x and isinstance(x[k], (str, int, float)):
+                        out.append(str(x[k]).strip())
+        return out
+    return []
+
+
+def _quote_values(kn: str, v: Any, hint: str = "") -> List[Tuple[str, bool, str]]:
+    """Extract (quote, soft, field_hint) from a quote-like field.  Text that is
+    merely a rationale is never treated as a mandatory verbatim quote."""
+    out: List[Tuple[str, bool, str]] = []
+    if isinstance(v, str):
+        return [(v, kn in _Q_SOFT, hint)]
+    if isinstance(v, dict):
+        local_hint = str(v.get("field") or v.get("field_hint") or v.get("source_field") or hint or "")
+        for k, x in v.items():
+            kk = str(k).lower()
+            if kk in {"quote", "quotes", "snippet", "quote_text", "evidence_quote", "verbatim_quote"}:
+                for q, _, h in _quote_values(kk, x, local_hint):
+                    out.append((q, False, h))
+        return out
+    if isinstance(v, list):
+        for x in v:
+            if isinstance(x, str):
+                out.append((x, kn in _Q_SOFT, hint))
+            elif isinstance(x, dict):
+                local_hint = str(x.get("field") or x.get("field_hint") or x.get("source_field") or hint or "")
+                for k, y in x.items():
+                    kk = str(k).lower()
+                    if kk in {"quote", "snippet", "quote_text", "evidence_quote", "verbatim_quote"}:
+                        for q, qs, h in _quote_values(kk, y, local_hint):
+                            out.append((q, qs, h))
+                    elif kk in {"quotes", "evidence_quotes"}:
+                        for q, qs, h in _quote_values(kk, y, local_hint):
+                            out.append((q, qs, h))
+        return out
+    return out
+
+
+def _quote_key(kn: str) -> bool:
+    return (kn in _Q_HARD or kn in _Q_SOFT
+            or kn.endswith("_quote") or kn.endswith("_quotes"))
+
+
+_FIELD_HINT_MAP = {
+    "abstract": "abstract", "abstract_text": "abstract", "abstracttext": "abstract",
+    "abstract_en": "abstract", "summary": "abstract", "摘要": "abstract", "摘要文本": "abstract",
+    "title": "title", "title_text": "title", "papertitle": "title", "题名": "title", "标题": "title",
+    "body": "body", "fulltext": "body", "full_text": "body", "text": "body", "正文": "body",
+    "authors": "authors", "author": "authors", "author_names": "authors", "作者": "authors",
+    "year": "year", "publication_year": "year", "年份": "year",
+    "venue": "venue", "journal": "venue", "期刊": "venue",
+    "doi": "doi", "url": "url", "link": "url", "链接": "url",
+    "type": "type", "publication_type": "type", "文献类型": "type",
+    "keywords": "keywords", "关键词": "keywords", "source": "source",
+}
+
+
+def _norm_field_hint(hint: Any) -> str:
+    s = str(hint or "").strip().lower()
+    if not s:
+        return ""
+    if s.startswith("meta:"):
+        return s
+    s = s.replace("-", "_").replace(" ", "_")
+    return _FIELD_HINT_MAP.get(s, "")
+
+
+def _owner_ids(obj: Dict[str, Any]) -> List[str]:
+    out: List[str] = []
+    for k, v in obj.items():
+        if _snake_field(k) in _ID_OWNER:
+            out.extend([x for x in _token_strings(v) if x])
+    return out
+
+
+def _owner_title(obj: Dict[str, Any]) -> str:
+    for k, v in obj.items():
+        if _snake_field(k) in {"title", "paper_title", "article_title", "candidate_title"} and isinstance(v, str):
+            return norm_title(v)
+    return ""
+
+
+def _ranking_decision(item: Dict[str, Any]) -> Optional[str]:
+    for k in _DECISION_KEYS:
+        v = item.get(k)
+        if isinstance(v, str) and v.strip():
+            return v.strip().lower()
+    for k, v in item.items():
+        if _snake_field(k) in _DECISION_KEYS and isinstance(v, str) and v.strip():
+            return v.strip().lower()
+    return None
+
+
+def _ranking_ident(item: Dict[str, Any]) -> str:
+    for target in ("work_unit_id", "canonical_id", "unit_id", "record_id", "paper_id",
+                   "candidate_id", "id", "rid"):
+        for k, v in item.items():
+            if _snake_field(k) == target and v is not None and str(v).strip():
+                return str(v).strip()
+    if item.get("member_ids"):
+        mt = _token_strings(item.get("member_ids"))
+        if mt:
+            return mt[0]
+    return ""
+
+
+def _find_rank_lists(obj: Any, path: str = "$") -> List[Tuple[str, List[Any]]]:
+    out: List[Tuple[str, List[Any]]] = []
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if isinstance(v, list):
+                vl = [x for x in v if isinstance(x, dict)]
+                kn = _snake_field(k)
+                recordish = (kn in _RECORD_CONTAINER_KEYS or kn.endswith("_records")
+                             or kn.endswith("_papers") or kn.endswith("_candidates"))
+                if ((vl and ((vl[0].get("rank") is not None and not recordish)
+                           or (kn in _RANK_KEYS)))
+                        or (not vl and v and all(isinstance(x, str) for x in v)
+                            and kn in _RANK_KEYS)):
+                    out.append((path + "." + str(k), v))
+                    continue
+            out.extend(_find_rank_lists(v, path + "." + str(k)))
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            out.extend(_find_rank_lists(v, path + "[" + str(i) + "]"))
+    return out
+
+
+def _nested_schema_messages(specs: Any, result: Dict[str, Any]) -> Tuple[List[str], List[str]]:
+    """Run the existing nested-schema walker, but separate real issues from
+    schema keywords our walker cannot validate."""
+    errs: List[str] = []
+    warns: List[str] = []
+    try:
+        issues = _nested_schema_issues(specs or {}, result)
+    except Exception as exc:  # pragma: no cover - defensive
+        return [], ["nested schema validation could not run: %s" % exc]
+    for issue in issues:
+        if "uses unsupported schema keyword" in issue:
+            warns.append("schema keyword not validated: " + issue)
+        else:
+            errs.append("contract schema: " + issue)
+    return errs, warns
+
+
+def _schema_type_issues(specs: Any, values: Dict[str, Any]) -> List[str]:
+    """Enforce scalar `type` declarations too (the canonical nested walker only
+    checks object/array structure).  None is tolerated for optional/missing
+    values unless a required field is already reported separately."""
+    issues: List[str] = []
+
+    def actual_type(v: Any) -> str:
+        if isinstance(v, bool):
+            return "boolean"
+        if isinstance(v, int):
+            return "integer"
+        if isinstance(v, float):
+            return "number"
+        if isinstance(v, str):
+            return "string"
+        if isinstance(v, list):
+            return "array"
+        if isinstance(v, dict):
+            return "object"
+        return "null"
+
+    def fits(v: Any, t: str) -> bool:
+        at = actual_type(v)
+        if t == "number":
+            return at in {"integer", "number"}
+        if t == "integer":
+            return at == "integer" or (isinstance(v, float) and v.is_integer())
+        return at == t
+
+    def walk(spec: Any, value: Any, path: str) -> None:
+        if isinstance(spec, str):
+            spec = {"type": spec}
+        if not isinstance(spec, dict) or len(issues) >= 100:
+            return
+        t = spec.get("type")
+        if value is None:
+            if t is not None:
+                declared = [str(x).lower() for x in (t if isinstance(t, list) else [t])]
+                if declared and "null" not in declared and not spec.get("nullable") is True:
+                    issues.append("%s declared type %s but got null" % (path, t))
+            return
+        if isinstance(t, str):
+            if t.lower() in {"integer", "number", "string", "array", "object", "boolean"} and not fits(value, t.lower()):
+                issues.append("%s declared type %s but got %s" % (path, t, actual_type(value)))
+        elif isinstance(t, list):
+            allowed = {str(x).lower() for x in t}
+            if allowed and not any(fits(value, x) for x in allowed if x in {
+                    "integer", "number", "string", "array", "object", "boolean", "null"}):
+                issues.append("%s declared type %s but got %s" % (path, t, actual_type(value)))
+        if isinstance(value, dict) and isinstance(spec.get("properties"), dict):
+            for k, sub in spec["properties"].items():
+                if k in value:
+                    walk(sub, value[k], path + "." + str(k))
+        if isinstance(value, list) and isinstance(spec.get("items"), dict):
+            for i, v in enumerate(value[:300]):
+                walk(spec["items"], v, path + "[" + str(i) + "]")
+
+    if not isinstance(specs, dict):
+        return issues
+    for field, spec in specs.items():
+        if field in values:
+            walk(spec, values[field], field)
+    return issues
+
+
+def _schema_root_from_raw(raw: Any) -> Optional[Dict[str, Any]]:
+    """Find the outer result JSON Schema in a contract, if the contract is a
+    schema at all.  Plain field lists/type dicts return None."""
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except Exception:
+            return None
+    if not isinstance(raw, dict):
+        return None
+
+    def looks_schema(o: Any) -> bool:
+        return isinstance(o, dict) and any(
+            k in o for k in ("properties", "additionalProperties", "unevaluatedProperties",
+                             "patternProperties", "type"))
+
+    if looks_schema(raw):
+        return raw
+    for key in ("result_json", "result", "output", "outputs", "deliverable", "schema",
+                "result_schema", "contract", "output_contract"):
+        sub = raw.get(key)
+        if looks_schema(sub):
+            return sub
+    # wrapper one level down, e.g. {"interface": {"schema": {...}}}
+    for sub in raw.values():
+        if looks_schema(sub):
+            return sub
+    return None
+
+
+def _schema_extra_issues(spec: Any, value: Any, path: str = "root") -> List[str]:
+    """Report keys forbidden by additionalProperties:false /
+    unevaluatedProperties:false.  Unsupported combinators are skipped rather
+    than guessed."""
+    out: List[str] = []
+    if not isinstance(spec, dict):
+        return out
+    unsupported = any(k in spec for k in ("allOf", "anyOf", "oneOf", "$ref", "not"))
+    if isinstance(value, dict):
+        props = spec.get("properties") if isinstance(spec.get("properties"), dict) else {}
+        pat_props = spec.get("patternProperties") if isinstance(spec.get("patternProperties"), dict) else {}
+        pats = []
+        for pat in pat_props:
+            try:
+                pats.append(re.compile(pat))
+            except Exception:
+                pass
+        strict = (spec.get("additionalProperties") is False
+                  or spec.get("unevaluatedProperties") is False)
+        if strict and not unsupported:
+            for key in value:
+                if key in props:
+                    continue
+                if any(p.search(str(key)) for p in pats):
+                    continue
+                out.append("%s.%s is not allowed by the contract schema (additionalProperties:false)" % (path, key))
+        if not unsupported:
+            for key, sub in props.items():
+                if key in value:
+                    out.extend(_schema_extra_issues(sub, value[key], path + "." + str(key)))
+            for pat, sub in pat_props.items():
+                try:
+                    rx = re.compile(pat)
+                except Exception:
+                    continue
+                for key, v in value.items():
+                    if rx.search(str(key)):
+                        out.extend(_schema_extra_issues(sub, v, path + "." + str(key)))
+            ap = spec.get("additionalProperties")
+            if isinstance(ap, dict):
+                for key, v in value.items():
+                    if key in props or any(p.search(str(key)) for p in pats):
+                        continue
+                    out.extend(_schema_extra_issues(ap, v, path + "." + str(key)))
+    if isinstance(value, list):
+        items = spec.get("items")
+        if isinstance(items, dict):
+            for i, v in enumerate(value[:500]):
+                out.extend(_schema_extra_issues(items, v, path + "[" + str(i) + "]"))
+        elif isinstance(items, list):
+            for i, (sub, v) in enumerate(zip(items, value)):
+                out.extend(_schema_extra_issues(sub, v, path + "[" + str(i) + "]"))
+    return out
+
+
+def _output_file_hints(raw: Any, contract_info: Dict[str, Any]) -> Dict[str, str]:
+    """Find contract-declared companion deliverables (for example
+    `report_file: "report.md"`).  A JSON Schema `example`/`default` is not a
+    requirement to use that exact filename; the result's actual file field is
+    checked instead.  Only explicit contract values / const / file_hints are
+    treated as fixed names."""
+    hints: Dict[str, str] = {}
+    raw_schema = _schema_root_from_raw(raw)
+    if raw_schema is None:
+        for k, v in (contract_info.get("file_hints") or {}).items():
+            if isinstance(v, str) and v.strip():
+                hints[_snake_field(k)] = v.strip()
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except Exception:
+            raw = None
+    if not isinstance(raw, (dict, list)):
+        return hints
+    skip_prefixes = ("source_", "input_", "case_", "candidate_", "data_", "materials_", "pdf_",
+                     "fulltext_", "text_", "attachment_", "supplement_")
+    name_keys = {"report_file", "report_path", "screening_report_file", "screening_report_path",
+                 "output_report", "deliverable", "output_file", "results_file", "audit_file",
+                 "summary_file", "notes_file", "review_file"}
+
+    def add(key: Any, value: Any) -> None:
+        if not isinstance(value, str) or not value.strip():
+            return
+        kn = _snake_field(key)
+        if kn in name_keys or (kn.endswith("_file") and not kn.startswith(skip_prefixes)):
+            if re.search(r"\.(md|txt|csv|json|html|htm|pdf)$", value.strip(), flags=re.I):
+                hints.setdefault(kn, value.strip())
+
+    def visit(o: Any) -> None:
+        if isinstance(o, dict):
+            for k, v in o.items():
+                kn = _snake_field(k)
+                if isinstance(v, str):
+                    add(k, v)
+                elif isinstance(v, dict) and isinstance(v.get("const"), str):
+                    add(k, v["const"])
+                elif kn in {"file_hints", "output_files", "deliverables", "artifacts"} and isinstance(v, dict):
+                    for kk, vv in v.items():
+                        add(kk, vv)
+                if isinstance(v, (dict, list)):
+                    visit(v)
+        elif isinstance(o, list):
+            for v in o:
+                visit(v)
+
+    visit(raw)
+    return hints
+
+
+def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Optional[Dict[str, Any]] = None,
+                    result_path: Optional[Path] = None) -> Dict[str, Any]:
+    """Loose, input-grounded validation for a directly authored result.json.
+
+    It deliberately does not require the SiftRank canonical schema.  It checks
+    the things an independent reviewer can verify for any reasonable direct
+    result: the case_id, the declared output_contract fields/types, coverage of
+    every input record, ranking integrity, verbatim evidence quotes and DOIs.
+    It does not judge semantic correctness and never writes to result.json.
+    """
+    config = config or load_config()
+    input_dir = Path(input_dir)
+    work_dir = Path(work_dir)
+    out_dir = Path(out_dir)
+    errors: List[str] = []
+    warnings: List[str] = []
+    result = None
+    shown_result = Path(result_path) if result_path else (out_dir / "result.json")
+    if not shown_result.exists():
+        return {"schema": "siftrank-validate/1", "pass": False, "errors": [
+            "%s does not exist; author result.json before validating" % shown_result], "warnings": []}
+    result, err = load_json_file(shown_result)
+    if err or not isinstance(result, dict):
+        return {"schema": "siftrank-validate/1", "pass": False, "errors": [
+            "%s is not a valid JSON object: %s" % (shown_result, err)], "warnings": []}
+
+    try:
+        from lit_screen import prepare_workspace
+        intake = prepare_workspace(input_dir, work_dir, config)
+    except Exception as exc:
+        return {"schema": "siftrank-validate/1", "pass": False, "errors": [
+            "cannot prepare input for validation: %s" % exc], "warnings": [],
+            "result_path": str(shown_result)}
+
+    candidates = intake.get("candidates") or []
+    result_ids: Dict[str, str] = {}
+    for rec in candidates:
+        rid = str(rec.get("id") or "").strip()
+        rr = str(rec.get("rid") or "").strip()
+        for token in (rid, rr):
+            if token:
+                result_ids[token] = token
+
+    # ---- top-level identity, status, contract fields ----
+    flat_keys = {_snake_field(k): k for k in result.keys()}
+    case_val = None
+    case_key = None
+    for cand_key in ("case_id", "caseid"):
+        if cand_key in flat_keys:
+            case_key = flat_keys[cand_key]
+            case_val = result.get(case_key)
+            break
+    expected_case = intake.get("case_id")
+    if case_key is None:
+        errors.append("top-level case_id is missing (must preserve the input case identifier)")
+    elif expected_case is not None and str(case_val) != str(expected_case):
+        errors.append("case_id %r differs from input %r" % (case_val, expected_case))
+    elif expected_case is None and (case_val is None or str(case_val).strip() == ""):
+        errors.append("top-level case_id is empty and the input case_id could not be identified")
+
+    status_key = None
+    for candidate_key in ("status", "run_status", "screening_status", "result_status"):
+        if candidate_key in flat_keys:
+            status_key = flat_keys[candidate_key]
+            break
+    if status_key is None:
+        errors.append("top-level status is missing; state honest completed/partial/empty/failed status")
+
+    contract_info = extract_contract_from_raw(intake.get("contract_raw"), intake.get("contract_source", ""))
+    raw_contract = intake.get("contract_raw")
+    root_schema = _schema_root_from_raw(raw_contract)
+    # JSON Schema semantics: required is exactly the root required array.  The
+    # pipeline's extractor (usefully for its binder) treats all properties as
+    # candidates for required; for a direct-result validator that would wrongly
+    # fail a legitimate schema with optional fields and no root required list.
+    if root_schema is not None and isinstance(root_schema.get("properties"), dict):
+        _rq = root_schema.get("required")
+        required = [str(x) for x in _rq if isinstance(x, str)] if isinstance(_rq, list) else []
+    else:
+        required = list(contract_info.get("required_fields") or [])
+    field_specs = contract_info.get("field_specs") or {}
+    missing_required: List[str] = []
+    for field in required:
+        if field not in result:
+            missing_required.append(field)
+            alias_key = flat_keys.get(_snake_field(field))
+            if alias_key and alias_key != field:
+                errors.append("required output_contract field %r is missing at top level (found only as %r; contract field names are binding)" % (
+                    field, alias_key))
+            else:
+                errors.append("required output_contract field missing at top level: %s" % field)
+    aligned = dict(result)
+    for field in field_specs:
+        if field not in aligned and _snake_field(field) in flat_keys:
+            aligned[field] = result[flat_keys[_snake_field(field)]]
+    schema_errs, schema_warns = _nested_schema_messages(field_specs, aligned)
+    errors.extend(schema_errs)
+    errors.extend(_schema_type_issues(field_specs, aligned))
+    if root_schema is not None:
+        errors.extend(_schema_extra_issues(root_schema, result, "$"))
+    warnings.extend(schema_warns)
+    case_ranking_override = _case_ranking_override(input_dir, intake)
+    status_enum = [str(x) for x in (contract_info.get("status_enum") or [])]
+    if status_key is not None and status_enum:
+        sv = result.get(status_key)
+        if str(sv) not in status_enum and str(sv).lower() not in {x.lower() for x in status_enum}:
+            errors.append("status %r is not in contract status_enum %s" % (sv, status_enum))
+    elif status_key is not None and expected_case is not None:
+        # default outcome vocabulary, only a warning because cases may define their own
+        sv = str(result.get(status_key) or "").strip().lower()
+        if sv and sv not in {"completed", "complete", "partial", "completed_empty", "empty",
+                             "failed", "error", "success", "in_progress", "queued"}:
+            warnings.append("status %r is outside the usual completed/partial/empty/failed vocabulary" % result.get(status_key))
+
+    file_hints = _output_file_hints(raw_contract, contract_info)
+    missing_files: List[str] = []
+    for field, fn in file_hints.items():
+        p = Path(fn)
+        candidates_paths = [p] if p.is_absolute() else [out_dir / p, out_dir / p.name]
+        if not any(x.exists() and x.is_file() for x in candidates_paths):
+            missing_files.append(fn)
+            errors.append("contract companion file for %s is missing in output: %s" % (field, fn))
+    file_name_keys = {"report_file", "report_path", "screening_report_file", "screening_report_path",
+                      "output_report", "deliverable", "output_file", "results_file", "audit_file",
+                      "summary_file", "notes_file", "review_file"}
+    file_skip_prefixes = ("source_", "input_", "case_", "candidate_", "data_", "materials_", "pdf_",
+                          "fulltext_", "text_", "attachment_", "supplement_")
+
+    def _iter_result_file_fields(o: Any, path: str = "result") -> Iterable[Tuple[str, str, str]]:
+        if isinstance(o, dict):
+            for k, v in o.items():
+                kn = _snake_field(k)
+                if isinstance(v, str) and not kn.startswith(file_skip_prefixes) and (
+                        kn in file_name_keys or kn.endswith("_file")):
+                    if re.search(r"\.(md|txt|csv|json|html|htm|pdf)$", v.strip(), flags=re.I):
+                        yield path + "." + str(k), kn, v.strip()
+                elif isinstance(v, (dict, list)):
+                    yield from _iter_result_file_fields(v, path + "." + str(k))
+        elif isinstance(o, list):
+            for i, v in enumerate(o):
+                yield from _iter_result_file_fields(v, path + "[" + str(i) + "]")
+
+    for _path, _field, fn in _iter_result_file_fields(result):
+        p = Path(fn)
+        candidates_paths = [p] if p.is_absolute() else [out_dir / p, out_dir / p.name]
+        if not any(x.exists() and x.is_file() for x in candidates_paths):
+            if fn not in missing_files:
+                missing_files.append(fn)
+            errors.append("result names companion file %r at %s but it is missing in output" % (fn, _path))
+
+    # ---- traverse the result: IDs, titles, DOIs and evidence quotes ----
+    raw_materials_norm = norm_space(_evidence_materials_text(input_dir, intake)).lower()
+    doi_values = set()
+    record_dicts: List[Dict[str, Any]] = []
+    quote_issues: List[Dict[str, Any]] = []
+    quote_total = 0
+    quote_verified = 0
+    quote_soft = 0
+    raw_quotes_verify_failed = 0
+
+    cand_by_id: Dict[str, Dict[str, Any]] = {}
+    for rec in candidates:
+        for token in (rec.get("id"), rec.get("rid")):
+            if token is not None and str(token).strip():
+                cand_by_id[str(token).strip()] = rec
+
+    def match_context(ids: List[str], title: str) -> Tuple[Optional[List[Dict[str, Any]]], bool]:
+        """Return (candidate list or None for all, owner_matched)."""
+        found: List[Dict[str, Any]] = []
+        for token in ids:
+            c = cand_by_id.get(token)
+            if c is not None:
+                found.append(c)
+        if not found and title:
+            for rec in candidates:
+                t = norm_title(rec.get("title") or "")
+                if t and (t == title or (len(t) > 15 and (t in title or title in t))):
+                    found.append(rec)
+        if found:
+            return found, True
+        if ids or title:
+            return None, False
+        return None, True
+
+    def check_quote(q: str, local: Optional[List[Dict[str, Any]]], path: str, soft: bool,
+                    owner_matched: bool, field_hint: str = "", has_context: bool = False) -> None:
+        nonlocal quote_total, quote_verified, quote_soft, raw_quotes_verify_failed
+        q2 = str(q or "").strip()
+        if not q2:
+            return
+        quote_total += 1
+        if soft:
+            quote_soft += 1
+        pools: List[Tuple[str, List[Dict[str, Any]]]] = []
+        if local is not None:
+            pools.append(("context", local))
+        pools.append(("all_input", candidates))
+        hint = _norm_field_hint(field_hint)
+        for label, pool in pools:
+            for rec in pool:
+                try:
+                    ver = verify_quote(rec, q2, hint)
+                except Exception:
+                    ver = {"verified": False}
+                if ver.get("verified"):
+                    quote_verified += 1
+                    if label != "context" and has_context:
+                        if owner_matched:
+                            quote_issues.append({"path": path, "quote": q2[:180], "severity": "error",
+                                                 "issue": "quote verifies against a different input record than its owner (add member_ids for merged versions)"})
+                        else:
+                            warnings.append("quote at %s verifies against an input record but its owner context could not be mapped (add the input id/member_ids)" % path)
+                    if hint and not soft:
+                        actual = str(ver.get("field") or "")
+                        if hint.startswith("meta:"):
+                            if not actual.startswith("meta:"):
+                                warnings.append("quote at %s declares extra field %r but verified in %r" % (path, hint, actual))
+                        elif actual != hint:
+                            warnings.append("quote at %s is declared from field %r but actually verified in %r" % (
+                                path, field_hint, actual or "unknown"))
+                    return
+        # Not in any candidate.  Only non-case/non-gold material files can
+        # ground it; reference-like subtrees and standards are excluded.
+        found_raw = bool(raw_materials_norm) and norm_space(q2).lower() in raw_materials_norm
+        if soft:
+            quote_issues.append({"path": path, "quote": q2[:180], "severity": "warning",
+                                 "issue": "soft evidence text is not a verbatim input substring"})
+            return
+        raw_quotes_verify_failed += 1
+        if found_raw:
+            quote_issues.append({"path": path, "quote": q2[:180], "severity": "warning",
+                                 "issue": "quote occurs in raw input but not in any parsed candidate record; verify its locator"})
+            return
+        quote_issues.append({"path": path, "quote": q2[:180], "severity": "error",
+                             "issue": "quote is not a substring of any candidate or input text"})
+
+    def walk(obj: Any, path: str, ctx_ids: Optional[List[str]], ctx_title: str, depth: int = 0) -> None:
+        nonlocal quote_total
+        if depth > 40 or quote_total > 5000:
+            return
+        if isinstance(obj, dict):
+            ids = _owner_ids(obj)
+            title = _owner_title(obj)
+            cur_ids = ids or (ctx_ids or [])
+            cur_title = title or (ctx_title or "")
+            local, owner_matched = match_context(cur_ids, cur_title)
+            for k, v in obj.items():
+                kn = _snake_field(k)
+                kl = str(k).lower()
+                if "doi" in kl:
+                    for x in _iter_scalars(v):
+                        if isinstance(x, str) and _looks_like_doi(x):
+                            doi_values.add(_norm_doi_token(x))
+                if _quote_key(kn):
+                    for q, soft, hint in _quote_values(kn, v):
+                        check_quote(q, local, path + "." + str(k), soft, owner_matched, hint,
+                                    has_context=bool(cur_ids or cur_title))
+                    continue
+                walk(v, path + "." + str(k), cur_ids, cur_title, depth + 1)
+        elif isinstance(obj, list):
+            for i, v in enumerate(obj):
+                walk(v, path + "[" + str(i) + "]", ctx_ids, ctx_title, depth + 1)
+
+    walk(result, "$", None, "")
+    errors.extend("quote issue: %s (%s)" % (x["issue"], x["path"]) for x in quote_issues if x["severity"] == "error")
+    warnings.extend("quote warning: %s (%s)" % (x["issue"], x["path"]) for x in quote_issues if x["severity"] == "warning")
+    if quote_total == 0 and candidates:
+        warnings.append("no verbatim evidence quote field was found; the task expects evidence/source locators")
+    elif quote_verified == 0 and quote_soft < quote_total:
+        warnings.append("no evidence quote could be verified against the input records")
+
+    # ---- record objects, coverage and ranking identity ----
+    def _all_dicts(obj: Any) -> List[Dict[str, Any]]:
+        out: List[Dict[str, Any]] = []
+        stack = [obj]
+        while stack:
+            cur = stack.pop()
+            if isinstance(cur, dict):
+                out.append(cur)
+                stack.extend(cur.values())
+            elif isinstance(cur, list):
+                stack.extend(cur)
+        return out
+
+    def _record_tokens(d: Dict[str, Any]) -> List[str]:
+        toks = list(_owner_ids(d))
+        for key in ("work_unit_id", "canonical_id", "unit_id", "member_ids", "members", "ids",
+                    "preferred_citation"):
+            if key in d:
+                toks.extend(_token_strings(d[key]))
+        return [x for x in toks if x]
+
+    def _record_has_decision(d: Dict[str, Any]) -> bool:
+        for k, v in d.items():
+            if _snake_field(k) in _DECISION_FIELDS and v is not None and str(v).strip() != "":
+                return True
+        return False
+
+    def _hard_quotes_in(obj: Any) -> List[str]:
+        out: List[str] = []
+        stack = [obj]
+        while stack:
+            cur = stack.pop()
+            if isinstance(cur, dict):
+                for k, v in cur.items():
+                    kn = _snake_field(k)
+                    if _quote_key(kn):
+                        for q, soft, _hint in _quote_values(kn, v):
+                            if not soft and isinstance(q, str) and q.strip():
+                                out.append(q)
+                    else:
+                        stack.append(v)
+            elif isinstance(cur, list):
+                stack.extend(cur)
+        return out
+
+    rank_lists = _find_rank_lists(result)
+    rank_item_ids = set()
+    for _p, _lst in rank_lists:
+        for _it in _lst:
+            if isinstance(_it, dict):
+                rank_item_ids.add(id(_it))
+    input_id_tokens = set(result_ids)
+    input_titles_no_id = {norm_title(c.get("title") or "") for c in candidates
+                          if not str(c.get("id") or "").strip() and c.get("title")}
+    input_dois_no_id = {_norm_doi_token(c.get("doi") or "") for c in candidates
+                        if not str(c.get("id") or "").strip() and _looks_like_doi(c.get("doi") or "")}
+    all_dicts = _all_dicts(result)
+    record_dicts = []
+    seen_records = set()
+
+    def _add_record(d: Any) -> None:
+        if isinstance(d, dict) and id(d) not in seen_records:
+            seen_records.add(id(d))
+            record_dicts.append(d)
+
+    for d in all_dicts:
+        for k, v in d.items():
+            if _snake_field(k) in _RECORD_CONTAINER_KEYS and isinstance(v, list):
+                for item in v:
+                    _add_record(item)
+    strong_record_markers = {"title", "doi", "abstract", "rationale", "evidence", "evidence_quote",
+                             "reason", "scores"}
+    for d in all_dicts:
+        if id(d) in seen_records:
+            continue
+        keys = {_snake_field(k) for k in d.keys()}
+        if id(d) in rank_item_ids:
+            # A combined ranking/records list is acceptable only when its item
+            # carries substantial record content and is tied to an input id.
+            if keys & strong_record_markers and (set(_record_tokens(d)) & input_id_tokens):
+                _add_record(d)
+        else:
+            owner_input = bool(set(_owner_ids(d)) & input_id_tokens)
+            if owner_input and (keys & strong_record_markers or keys & _DECISION_FIELDS):
+                _add_record(d)
+            elif keys & _DECISION_FIELDS and keys & {"title", "doi"}:
+                titles = set()
+                dois = set()
+                for k, v in d.items():
+                    kn = _snake_field(k)
+                    if kn in {"title", "paper_title", "article_title", "candidate_title"}:
+                        for x in _iter_scalars(v):
+                            if isinstance(x, str):
+                                titles.add(norm_title(x))
+                    if "doi" in str(k).lower():
+                        for x in _iter_scalars(v):
+                            if isinstance(x, str) and _looks_like_doi(x):
+                                dois.add(_norm_doi_token(x))
+                if (titles & input_titles_no_id) or (dois & input_dois_no_id):
+                    _add_record(d)
+    for d in record_dicts:
+        toks = set(_record_tokens(d))
+        linked = bool(toks & input_id_tokens)
+        if not linked:
+            titles = set()
+            dois = set()
+            for k, v in d.items():
+                kn = _snake_field(k)
+                if kn in {"title", "paper_title", "article_title", "candidate_title"}:
+                    for x in _iter_scalars(v):
+                        if isinstance(x, str) and norm_title(x):
+                            titles.add(norm_title(x))
+                if "doi" in str(k).lower():
+                    for x in _iter_scalars(v):
+                        if isinstance(x, str) and _looks_like_doi(x):
+                            dois.add(_norm_doi_token(x))
+            linked = bool(titles & input_titles_no_id) or bool(dois & input_dois_no_id)
+        if not linked:
+            label = next((str(d.get(k)) for k in ("id", "paper_id", "work_unit_id", "title")
+                          if isinstance(d.get(k), str) and d.get(k).strip()), "(record object without id/title)")
+            errors.append("result record object is not traceable to any input candidate: %s" % label[:120])
+
+    rec_by_token: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    rec_by_title: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    rec_by_doi: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for d in record_dicts:
+        for tok in _record_tokens(d):
+            rec_by_token[tok].append(d)
+        for k, v in d.items():
+            if _snake_field(k) in {"title", "paper_title", "article_title", "candidate_title"}:
+                for x in _iter_scalars(v):
+                    if isinstance(x, str) and norm_title(x):
+                        rec_by_title[norm_title(x)].append(d)
+            if "doi" in str(k).lower():
+                for x in _iter_scalars(v):
+                    if isinstance(x, str) and _looks_like_doi(x):
+                        rec_by_doi[_norm_doi_token(x)].append(d)
+
+    cand_token_map: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for rec in candidates:
+        for tok in (rec.get("id"), rec.get("rid")):
+            if tok is not None and str(tok).strip():
+                cand_token_map[str(tok).strip()].append(rec)
+
+    def _matched_records(rec: Dict[str, Any]) -> List[Dict[str, Any]]:
+        matched: List[Dict[str, Any]] = []
+        for token in (rec.get("id"), rec.get("rid")):
+            if token is not None and str(token).strip():
+                matched.extend(rec_by_token.get(str(token).strip(), []))
+        if not matched:
+            t = norm_title(rec.get("title") or "")
+            if t:
+                matched.extend(rec_by_title.get(t, []))
+        if not matched:
+            dv = _norm_doi_token(rec.get("doi") or "")
+            if dv:
+                matched.extend(rec_by_doi.get(dv, []))
+        # unique by object identity, preserve order
+        out: List[Dict[str, Any]] = []
+        seen = set()
+        for d in matched:
+            if id(d) not in seen:
+                seen.add(id(d))
+                out.append(d)
+        return out
+
+    missing_ids: List[str] = []
+    unjudged_ids: List[str] = []
+    covered = 0
+    for rec in candidates:
+        original = str(rec.get("id") or "").strip()
+        rid = str(rec.get("rid") or "").strip()
+        matched = _matched_records(rec)
+        if not matched:
+            missing_ids.append(original or rid or norm_title(rec.get("title") or "") or "(record without id)")
+        elif any(_record_has_decision(d) for d in matched):
+            covered += 1
+        else:
+            unjudged_ids.append(original or rid or norm_title(rec.get("title") or ""))
+    for token in missing_ids:
+        errors.append("input record not represented by a record object in result: %s" % token)
+    for token in unjudged_ids:
+        errors.append("input record has a record object but no decision/label: %s" % token)
+
+    for rec in candidates:
+        token = str(rec.get("id") or rec.get("rid") or norm_title(rec.get("title") or "") or "(record)").strip()
+        matched = _matched_records(rec)
+        if not matched:
+            continue
+        decs = [_ranking_decision(d) for d in matched]
+        inc = any(d is not None and _LAYER.get(d) == 0 for d in decs)
+        exc = any(d is not None and _LAYER.get(d) == 2 for d in decs)
+        hard = []
+        for d in matched:
+            hard.extend(_hard_quotes_in(d))
+        if inc and not hard:
+            errors.append("include record %s has no verbatim evidence quote (provide evidence/evidence_quote with a quote)" % token)
+        elif exc and not hard:
+            warnings.append("exclude record %s has no verbatim evidence quote" % token)
+
+    # ---- per-record metadata attribution (detect swapped DOIs) ----
+    for rec in candidates:
+        idoi = _norm_doi_token(rec.get("doi") or "")
+        if not idoi:
+            continue
+        token = str(rec.get("id") or rec.get("rid") or norm_title(rec.get("title") or "") or "(record)").strip()
+        for d in _matched_records(rec):
+            rec_dois = set()
+            for k, v in d.items():
+                if "doi" in str(k).lower():
+                    for x in _iter_scalars(v):
+                        if isinstance(x, str) and _looks_like_doi(x):
+                            rec_dois.add(_norm_doi_token(x))
+            if not rec_dois or idoi in rec_dois:
+                continue
+            # A merged work unit may legitimately carry the preferred version's
+            # DOI; accept it when that DOI belongs to another member.
+            shared_dois = set()
+            for tok in _record_tokens(d):
+                for c2 in cand_token_map.get(tok, []):
+                    dv2 = _norm_doi_token(c2.get("doi") or "")
+                    if dv2:
+                        shared_dois.add(dv2)
+            if not (rec_dois & shared_dois):
+                errors.append("DOI mismatch: record %s carries DOI %s, but its input record has DOI %s" % (
+                    token, ", ".join(sorted(rec_dois)), idoi))
+
+    # ---- evidence source locators ----
+    for d in all_dicts:
+        loc = d.get("source_locator")
+        if not isinstance(loc, str) or not loc.strip():
+            continue
+        if not any(_quote_key(_snake_field(k)) for k in d.keys()):
+            continue
+        m = re.search(r"candidates\[(\d+)\]", loc, flags=re.I)
+        if m and int(m.group(1)) >= len(candidates):
+            errors.append("evidence source_locator points outside input candidates: %s" % loc)
+        if re.search(r"(^|[.:/\[\]])(gold|expected|answers?|whiteboard|ground_truth|"
+                     r"reference_(label|answer)|annotation_guideline|annotation_standard|"
+                     r"criteria|rubric|output_contract)([.\][/:]|$)", loc, flags=re.I):
+            errors.append("evidence source_locator points to a non-evidence/reference subtree: %s" % loc)
+        fld = ""
+        for k in ("field", "field_hint", "source_field"):
+            if isinstance(d.get(k), str) and d.get(k).strip():
+                fld = d[k]
+                break
+        tail = loc.rsplit(".", 1)[-1]
+        nf, nt = _norm_field_hint(fld), _norm_field_hint(tail)
+        if nf and nt and nf != nt:
+            errors.append("evidence declares field %r but source_locator %r points to %r" % (fld, loc, tail))
+
+    ranking_ids: List[str] = []
+    ranking_errors: List[str] = []
+    alias_to_unit: Dict[str, str] = {}
+    unit_records: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    known_unit_tokens = set(result_ids)
+    for i, d in enumerate(record_dicts):
+        toks = _record_tokens(d)
+        unit = ""
+        for key in ("work_unit_id", "canonical_id", "unit_id", "id", "paper_id", "record_id", "candidate_id"):
+            if d.get(key) is not None and str(d.get(key)).strip():
+                unit = str(d.get(key)).strip()
+                break
+        if not unit:
+            unit = toks[0] if toks else "record-%d" % i
+        for tok in toks + [unit]:
+            alias_to_unit.setdefault(tok, unit)
+            known_unit_tokens.add(tok)
+        known_unit_tokens.add(unit)
+        unit_records[unit].append(d)
+
+    for path, lst in rank_lists:
+        seen_units = set()
+        ranks: List[int] = []
+        layers: List[Tuple[str, int]] = []
+        for idx, item in enumerate(lst):
+            if isinstance(item, str):
+                ident = item
+                decision = None
+                rank = None
+                item = {}
+            elif isinstance(item, dict):
+                ident = _ranking_ident(item)
+                decision = _ranking_decision(item)
+                rank = item.get("rank")
+            else:
+                continue
+            if ident:
+                ranking_ids.append(ident)
+                canon = alias_to_unit.get(ident, ident)
+                if canon in seen_units:
+                    ranking_errors.append("%s repeats the same work unit (id/alias %s -> %s)" % (
+                        path, ident, canon))
+                seen_units.add(canon)
+                if ident not in known_unit_tokens:
+                    ranking_errors.append("%s ranks unknown record id %s" % (path, ident))
+                if decision:
+                    rank_layer = _LAYER.get(decision)
+                    if rank_layer is not None:
+                        rec_layers = []
+                        for rd in unit_records.get(canon, []):
+                            rd_dec = _ranking_decision(rd)
+                            if rd_dec and _LAYER.get(rd_dec) is not None:
+                                rec_layers.append((rd_dec, _LAYER[rd_dec]))
+                        if rec_layers and not any(l == rank_layer for _, l in rec_layers):
+                            ranking_errors.append("%s decision %r disagrees with record decision(s) %s for %s" % (
+                                path, decision, [x[0] for x in rec_layers], ident))
+            else:
+                warnings.append("%s item %d has no readable record id" % (path, idx))
+            if rank is not None:
+                try:
+                    ranks.append(int(rank))
+                except Exception:
+                    warnings.append("%s item %d has non-integer rank %r" % (path, idx, rank))
+            if decision:
+                layer = _LAYER.get(decision)
+                if layer is not None:
+                    layers.append((decision, layer))
+        if ranks:
+            if sorted(ranks) != ranks:
+                ranking_errors.append("%s ranks are not in ascending order: %s" % (path, ranks[:20]))
+            if len(set(ranks)) != len(ranks):
+                ranking_errors.append("%s contains duplicate rank numbers" % path)
+            if ranks and sorted(ranks) != list(range(1, len(ranks) + 1)):
+                warnings.append("%s rank numbers are not 1..%d contiguous: %s" % (path, len(ranks), ranks[:12]))
+        if len(layers) == len(lst):
+            seq = [x[1] for x in layers]
+            if any(seq[i] > seq[i + 1] for i in range(len(seq) - 1)):
+                words = {x[0] for x in layers}
+                msg = "%s decision layers are not monotone (include/pending/exclude): %s" % (
+                    path, [x[0] for x in layers[:20]])
+                if words & _CANONICAL_LAYER_WORDS and not case_ranking_override:
+                    ranking_errors.append(msg)
+                else:
+                    warnings.append(msg)
+    if not rank_lists and candidates:
+        errors.append("no ranked list found; the deliverable must include an explainable priority ranking")
+    if ranking_errors:
+        errors.extend("ranking: " + x for x in ranking_errors)
+
+    # ---- k / priority_zone consistency ----
+    k_expected = intake.get("k")
+    k_source = str(intake.get("k_source") or "").lower()
+    k_explicit = k_expected is not None and "default" not in k_source and "fallback" not in k_source
+    result_k = None
+    if "top_k" in flat_keys:
+        kv = result.get(flat_keys["top_k"])
+        if isinstance(kv, int) and not isinstance(kv, bool):
+            result_k = kv
+        elif isinstance(kv, list):
+            result_k = len(kv)
+    if result_k is None:
+        for key in ("k", "topk"):
+            if key in flat_keys and isinstance(result.get(flat_keys[key]), int) and not isinstance(result.get(flat_keys[key]), bool):
+                result_k = result[flat_keys[key]]
+                break
+    available_works = len(unit_records) if unit_records else len(candidates)
+    if k_explicit and result_k is not None and int(k_expected) != int(result_k):
+        if (int(result_k) < int(k_expected) and int(k_expected) > available_works
+                and int(result_k) == available_works):
+            warnings.append("k shortfall: case/task asks for k=%s but only %s ranked work units exist; result reports k=%s" % (
+                k_expected, available_works, result_k))
+        else:
+            errors.append("result declares k=%s but the case/task explicitly specifies k=%s" % (result_k, k_expected))
+    eff_k = result_k if result_k is not None else (k_expected if k_explicit else None)
+    if eff_k is None:
+        warnings.append("no k/top_k declared in the result; state the review-first cutoff or explain the default")
+    primary_rank = None
+    if rank_lists:
+        explicit = {"ranking", "rankings", "ranked_candidates", "ranked_records", "ranked_papers",
+                    "priority_ranking", "screening_ranked", "ranked_results"}
+        primary_rank = sorted(
+            rank_lists,
+            key=lambda x: 0 if _snake_field(x[0].rsplit(".", 1)[-1]) in explicit else 1,
+        )[0]
+    if primary_rank is not None and eff_k is not None:
+        path0, lst0 = primary_rank
+        dicts0 = [x for x in lst0 if isinstance(x, dict)]
+        pz = [str(x.get("priority_zone") or "").strip().lower() for x in dicts0]
+        if any(pz):
+            n_expected = min(int(eff_k), len(dicts0))
+            n_actual = sum(1 for x in pz[:n_expected] if x == "review_first")
+            n_review = sum(1 for x in pz if x == "review_first")
+            beyond = [i + 1 for i, x in enumerate(pz) if i >= n_expected and x == "review_first"]
+            if beyond or n_review > n_expected:
+                errors.append("priority_zone marks %d review_first item(s) for k=%s/%d ranked items (extra at rank %s)" % (
+                    n_review, eff_k, len(dicts0), beyond[:5] or "?"))
+            elif n_actual != n_expected:
+                warnings.append("priority_zone: expected the first %d ranked items to be review_first (%s)" % (
+                    n_expected, path0))
+        elif dicts0:
+            warnings.append("ranking has no priority_zone; mark the first k review_first when k is declared")
+    elif primary_rank is not None and eff_k is None:
+        path0, lst0 = primary_rank
+        dicts0 = [x for x in lst0 if isinstance(x, dict)]
+        if any("priority_zone" in x for x in dicts0):
+            warnings.append("ranking marks priority_zone but neither the input nor the result declares k; state the cutoff")
+
+    # ---- unknown DOIs ----
+    input_text = json.dumps(intake, ensure_ascii=False)
+    non_text = 0
+    try:
+        for p in input_dir.rglob("*"):
+            if not p.is_file():
+                continue
+            if p.suffix.lower() in {".json", ".md", ".txt", ".csv", ".tsv", ".xml", ".yaml", ".yml",
+                                    ".html", ".htm", ".bib", ".ris", ".nbib", ".jsonl"}:
+                if p.stat().st_size <= 8_000_000:
+                    input_text += "\n" + p.read_text(encoding="utf-8", errors="ignore")
+            else:
+                non_text += 1
+    except Exception:
+        pass
+    known_dois = _extract_dois_from_text(input_text)
+    for rec in candidates:
+        dv = rec.get("doi")
+        if isinstance(dv, str) and _looks_like_doi(dv):
+            known_dois.add(_norm_doi_token(dv))
+    unknown_dois: List[str] = []
+    for d in sorted(doi_values):
+        if not d:
+            continue
+        if d not in known_dois:
+            unknown_dois.append(d)
+    for d in unknown_dois:
+        msg = "DOI not found anywhere in the input: %s" % d
+        if non_text:
+            warnings.append(msg + " (input contains binary/PDF material; verify manually)")
+        else:
+            errors.append(msg)
+
+    # ---- mild completeness/completeness cues ----
+    low_keys = {_snake_field(k) for k in result.keys()}
+    if not any(k in low_keys for k in {"uncertainty", "uncertainties", "limitations", "limitation"}):
+        warnings.append("no uncertainty/limitations field; state what remains unverified")
+    if not any("change" in k or "revision" in k or "provenance" in k for k in low_keys):
+        warnings.append("no change_record/change_log field; record early skeleton/dedup/revision changes")
+    if not any(k in low_keys for k in {"research_question", "researchquestion", "question", "research_goal"}):
+        warnings.append("no research_question field; make the screening question explicit")
+    if not any(k in low_keys for k in {"evidence_log", "audit", "provenance", "case_standard"}):
+        warnings.append("no evidence_log/audit trail field; record the standard, contract and steps")
+    input_titles = {norm_title(rec.get("title") or "") for rec in candidates if rec.get("title")}
+    for d in record_dicts:
+        t = d.get("title")
+        if isinstance(t, str) and len(t) > 25:
+            nt = norm_title(t)
+            if nt and nt not in input_titles and not any(nt in it or it in nt for it in input_titles if it):
+                warnings.append("record title not found verbatim in the input (possible merge/paraphrase): %s" % t[:80])
+
+    errors = _dedupe(errors)
+    warnings = _dedupe(warnings)
+    report: Dict[str, Any] = {
+        "schema": "siftrank-validate/1",
+        "pass": not errors,
+        "result_path": str(shown_result),
+        "case_id": intake.get("case_id"),
+        "input_records": len(candidates),
+        "covered_records": covered,
+        "represented_records": covered + len(unjudged_ids),
+        "missing_ids": missing_ids,
+        "unjudged_ids": unjudged_ids,
+        "contract": {
+            "required_fields": required,
+            "missing_required": missing_required,
+            "status_enum": status_enum,
+            "field_specs_present": bool(field_specs),
+            "file_hints": file_hints,
+            "missing_files": missing_files,
+        },
+        "ranking": {
+            "rank_lists": [p for p, _ in rank_lists],
+            "ranked_items": len(ranking_ids),
+            "effective_k": eff_k,
+            "case_ranking_override": case_ranking_override,
+        },
+        "quotes": {
+            "found": quote_total,
+            "verified": quote_verified,
+            "soft_evidence": quote_soft,
+            "unverified_hard": raw_quotes_verify_failed,
+            "issues": quote_issues[:50],
+        },
+        "unknown_dois": unknown_dois,
+        "errors": errors,
+        "warnings": warnings,
+        "note": ("Structural and input-grounding validation only; it does not judge semantic "
+                 "label correctness or official scoring. Required contract fields use exact "
+                 "contract names; includes need a verbatim quote; strict additionalProperties/"
+                 "unevaluatedProperties, nulls and contract file hints are checked."),
+    }
+    try:
+        atomic_write_json(work_dir / "direct_validate.json", report)
+    except Exception:
+        pass
+    return report
+
+
 def print_summary(bundle: Dict[str, Any], mode: str = "assemble") -> None:
     r = _canonical_view(bundle.get("result", {}))
     c = r.get("counts", {})
@@ -2537,6 +3907,13 @@ def print_summary(bundle: Dict[str, Any], mode: str = "assemble") -> None:
         cues.append("%d unverified quote(s)" % c["quotes_unverified"])
     if c.get("fallback_records"):
         cues.append("%d fallback record(s)" % c["fallback_records"])
+    if c.get("maybe"):
+        reasons: Dict[str, int] = {}
+        for q in (r.get("review_queue") or []):
+            for rc in (q.get("reason_codes") or []):
+                reasons[rc] = reasons.get(rc, 0) + 1
+        top = sorted(reasons.items(), key=lambda kv: (-kv[1], kv[0]))[:4]
+        cues.append("pending=%d (%s)" % (c["maybe"], ", ".join("%s:%d" % x for x in top) or "see review_queue"))
     cc = r.get("contract_compliance", {}) or {}
     if cc.get("unresolved"):
         cues.append("contract unresolved: " + ", ".join(cc["unresolved"]))

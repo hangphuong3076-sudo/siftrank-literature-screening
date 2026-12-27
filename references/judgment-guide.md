@@ -1,5 +1,11 @@
 # Judgment guide — how to fill the SiftRank cards
 
+> **v1.2 note:** the default path is direct authoring described in `SKILL.md`; this
+> guide is for the optional audited pipeline (`prepare → cards → assemble → commit →
+> check`). Card labels are `keep/maybe/exclude`, and case-provided standards/labels
+> still override these defaults. Direct results are checked by `screen.py validate`,
+> not by this card protocol.
+
 This guide is the human/agent-facing decision book. The script (`scripts/lit_screen.py`)
 implements the same rules; when prose and code disagree, **the code is the deterministic
 gate** and `check` is the final arbiter. Everything here assumes the finite snapshot in
@@ -57,8 +63,10 @@ blocks `keep`.
 ## 3. Evidence quotes
 
 - Copy a **contiguous substring** of the supplied title, abstract, body/full-text field,
-  or metadata (year, venue, DOI, authors, type). No ellipsis (`...`/`…`), no paraphrase,
-  no stitching two sentences, no invented words.
+  or metadata (year, venue, DOI, authors, type). Prefer one contiguous span; no
+  paraphrase, no invented words. An ellipsis (`...`/`…`) is accepted only as a disclosed
+  multi-fragment fallback when every fragment verifies in order in the same field
+  (`contiguous:false`), never silently.
 - Prefer one short sentence/fragment that directly supports the criterion. You can give
   several quotes per criterion in an `evidence` list; each is verified separately.
 - The script first checks an exact contiguous substring after whitespace/case folding,

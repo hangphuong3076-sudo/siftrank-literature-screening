@@ -1,5 +1,126 @@
 # Changelog — SiftRank
 
+## 1.2.0 — 2026-12-28 (focused direct-authoring primary path)
+
+### Why this release
+
+- v1.0.0 (attempt 184904) scored **65.0/100, rank 50** with the mandatory
+  `prepare → judgements → assemble → commit → check` pipeline. The public
+  `wuhedfdfd/literature-screening-ranking` trajectory reports v1 65 → v2 64 →
+  v3 69.67 → v4 **71** after deleting the `findings.json` intermediate layer,
+  shrinking the main Skill and letting the agent write `result.json` directly;
+  `jiang123asad/bohr-product-2026-12` likewise reports 72 with agent-authored
+  judgments. This is evidence that the pipeline overhead and script-shaped result
+  are plausible drags; it is not a controlled experiment (GitHub bonus, models,
+  case mix and run variance also differ), and it does not mean evidence checking
+  is useless.
+- v1.1.0 retained the pipeline while hardening contract/evidence handling; its
+  public attempt (185026) then scored **62.6667**, below v1.0.0's 65.0. v1.2
+  keeps those improvements available but changes the **default** to direct
+  authoring.
+
+### Added / changed
+
+- **Primary path rewritten** in `SKILL.md`: read case/task, write a full-coverage
+  `result.json` skeleton immediately, apply the case's own labeling standard and
+  `output_contract`, judge every record from title + abstract + metadata (three-part
+  title-trap rationale; five 0–2 dimensions; default score formula), keep verbatim
+  evidence + source locators, dedupe with a recall guard, rank by decision/role/score/
+  evidence/year/title/input order, handle k and ties, record uncertainty/change
+  history, and state honest status. Cast: `records`/`ranking` recommended structure;
+  case-specific labels and contract field names take precedence; strict schemas are
+  not polluted with extra keys.
+- **New loose validator** (`scripts/screen.py validate`, implemented as
+  `validate_direct` in `scripts/lit_output.py`): read-only against the final
+  `result.json`; re-prepares input; checks case_id, contract required fields and
+  scalar/nested types/enums, all input ids represented (original id, rid, DOI or
+  title), ranking layers/ranks/duplicates/unknown ids, priority_zone vs k, verbatim
+  quotes (context-aware candidate matching, disclosed warnings when a quote is from
+  another input record/non-candidate material), unknown DOIs, and warns about missing
+  uncertainty/change_record/research_question/evidence_log. Writes
+  `work/direct_validate.json`; never writes or overwrites `result.json`. It accepts
+  both the recommended direct schema and the independent 71-point example schema
+  (verified locally against the public synthetic example).
+- **Pipeline remains available** as an optional audited path (fixed weights, tier
+  scoring, quote verification, stability audit, contract binding, `check`); README
+  and `SKILL.md` no longer present it as mandatory. `check` is for that pipeline;
+  `validate` is for direct results and also tolerates the pipeline's canonical output.
+- Docs (README/SUBMISSION) reorganized around the two paths; version constants and
+  config bumped to 1.2.0; synthetic example/selftest retained.
+
+### Validation
+
+- Existing `scripts/selftest.py` (128 assertions) and the development regression
+  probes remain the audited-pipeline tests.
+- New development probe suite `tests/direct_validate_test.py` exercises the loose
+  validator on a coherent direct result, missing record, wrong case_id, fabricated
+  quote, fabricated DOI, ranking-layer violation, missing contract field,
+  priority-zone warning, strict JSON Schema type/enum failures and pass, missing
+  result file, and `evidence_quote`; all pass. The public 71-point synthetic example
+  also passes the loose validator (5/5 records, 3/3 quotes).
+- All tests are synthetic/local; **no official hidden-case outcome is claimed** for
+  v1.2.0. Official scores, when available, are reported in `SUBMISSION.md`.
+
+### Independent codex read-only review and post-review fixes
+
+An independent codex reviewer (`gpt-6.1-sol`, high effort) ran 34 synthetic
+reproduction groups against a fixed snapshot and reported **2 P1 + 4 P2** issues
+(source fingerprints and reproduction cases are in the reviewer's external report;
+the repository was not modified by the reviewer). All were addressed:
+
+- **P1 — fabricated records/ranking accepted**: record-like objects now need an
+  input id/member id (or a title/DOI only for id-less input candidates); extra
+  untraceable record objects and ranking ids are errors. Ranking identity maps
+  aliases to the same work unit, catches the same work ranked under two aliases,
+  and compares ranking decisions with record decisions.
+- **P1 — gold/expected quote fallback**: the raw-input quote fallback no longer
+  scans case.json, task.md, companion contracts/annotation standards or
+  gold/expected/answer/whiteboard subtrees; source-locator paths into those
+  subtrees are rejected.
+- **P2 — case/task sorting**: the validator detects case-declared ranking rules and
+  task.md sort wording (`rank/sort ... by`, `regardless of screening decision`,
+  Chinese `按…排序`); default decision-layer order is then advisory (warning), not
+  a hard error. New checks cover priority_zone overflow beyond k, explicit k
+  ignored (with a true shortfall allowance), and record↔ranking decision
+  disagreement.
+- **P2 — JSON Schema example as a required filename**: schema `example`/`default`
+  values are no longer treated as fixed companion filenames. Explicit
+  const/file_hints contract values are still checked, and any file a result names
+  as a report/deliverable must actually exist in the output directory.
+- **P2 — prepare/packet messaging**: `prepare`, the CLI NEXT line and packet.md now
+  put the v1.2 direct path first, explicitly label judgment cards/assemble/commit
+  as optional, and explain that the pipeline k=10 default is not the direct-path
+  default (which is top 20%, at least 1, when the case/task gives no k).
+- **P2 — missing-info handling**: SKILL now distinguishes a missing abstract with
+  supplied body text (judge from the body) from truly insufficient information
+  (pending); missing year matters only where the standard/time window needs it;
+  case standards override these defaults.
+
+Additional validator hardening driven by the reproduction groups: empty snapshots
+are accepted; strict-schema nulls and extra fields are reported; optional schema
+properties are not required; required fields must use the contract's exact names;
+parenthesised DOIs and non-DOI placeholders (`unknown`) are handled; swaps of DOIs
+between records, wrong quote owners, source-locator indices/field mismatches and
+include records lacking a verbatim quote are errors; record coverage only counts
+record objects with a decision. The public 71-point example still validates
+(5/5 records, 3/3 quotes), and all local validator probes pass.
+
+### Known limitations
+
+- Direct authoring is only as good as the agent's semantic judgments; the loose
+  validator checks structure and grounding, not label correctness. The optional
+  audited pipeline's fixed weights are a transparency device, not a learning or
+  accuracy claim.
+- The validator still emits advisory warnings for missing optional metadata fields
+  (uncertainty/change_record/research_question/evidence_log), no priority_zone,
+  and some unusual schemas (`oneOf`/`anyOf`/`$ref` combinators, non-candidate
+  material locators). It is not a semantic or official grader.
+- The reviewer's report distinguishes its fixed snapshot from later edits; the
+  fixes above were made after that snapshot. A second independent pass over the
+  final snapshot was not run; local tests and the reviewer's reproduction groups
+  were re-run against the final edits (expected pass/fail), and the public
+  71-point example still passes.
+
 ## 1.0.0 — 2026-12-27 (submitted as attempt 184904; scored 65.0)
 
 First complete release of the SiftRank Skill (`literature-screening-ranking`).
@@ -73,7 +194,7 @@ First complete release of the SiftRank Skill (`literature-screening-ranking`).
   sensitivity illustration, not an accuracy estimate. No P@k/recall@k/nDCG is reported
   without a complete gold set.
 
-## 1.1.0 — 2026-12-27
+## 1.1.0 — 2026-12-27 (submitted as attempt 185026; scored 62.6667)
 
 ### Post-review hardening (independent codex read-only review, before resubmission)
 
@@ -120,7 +241,9 @@ First complete release of the SiftRank Skill (`literature-screening-ranking`).
   leniency applies only to *missing* per-criterion quotes, not to false quotes).
 - **Typographic quote normalisation**: curly quotes/dashes/ligatures/punctuation and
   spacing are normalised only as a fallback after the exact contiguous-substring check;
-  word/number agreement is still required and no paraphrase is accepted.
+  word/number agreement is still required and no paraphrase is accepted. An ellipsis
+  quote is accepted only as a disclosed multi-fragment fallback when every fragment
+  verifies in order in the same field (`contiguous:false`).
 - **Resource companions are read as hints, not candidates**: `interface-example` /
   `execution-contract` files are neither screened nor ignored; their text/JSON previews
   appear in the packet, contract fields in an `interface-example` are adopted when

@@ -1,5 +1,10 @@
 # Output contract binding and result.json
 
+> **v1.2 note:** the default path is direct authoring; mirror `output_contract` as
+> described in `SKILL.md`, then run `screen.py validate`. This document additionally
+> describes the optional pipeline's binder, which maps or coerces canonical field names
+> into the contract.
+
 The task says the final `/app/output/result.json` must include the input `case_id` and
 **all original `output_contract` fields**. The contract is not assumed to have one fixed
 shape: this skill supports a field→type dict, a field list, a JSON Schema

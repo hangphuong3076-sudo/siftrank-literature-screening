@@ -1,13 +1,25 @@
 # SiftRank — Evidence-Grounded Literature Screening & Explainable Ranking
 
-**Skill name:** `literature-screening-ranking` · **Version:** 1.1.0 · **Status:** usable
+**Skill name:** `literature-screening-ranking` · **Version:** 1.2.0 · **Status:** usable
 
-SiftRank turns a **finite candidate literature snapshot** into an auditable shortlist:
-every input record gets a keep / maybe / exclude decision (or is merged as a
-duplicate/version), every decision is anchored to verbatim quotes, and a deterministic
-tier-first score produces a stable ranking with explicit k and tie handling. The agent
-does the semantic judgements; the scripts do parsing, quote verification, dedupe,
-scoring, ranking, counts, contract mapping, reports and an independent re-check.
+SiftRank turns a **finite candidate literature snapshot** into an auditable shortlist.
+It has a focused primary path and an optional deterministic audit pipeline:
+
+- **Primary path (v1.2, recommended):** the agent reads the case, task and any supplied
+  materials, applies the case's own labeling standard and `output_contract`, writes a
+  full-coverage skeleton immediately, then authors `/app/output/result.json` directly
+  with per-record labels, verbatim evidence, source locators, dedupe, ranking, status
+  and uncertainty. This keeps the semantic judgment with the agent and spends the
+  64-request / 900-second budget on judging rather than on intermediate formats. A
+  loose, read-only `validate` command checks contract fields, coverage, ranking
+  integrity, verbatim quotes and DOIs against the actual input.
+- **Optional audited pipeline:** `prepare -> judgement cards -> assemble -> commit ->
+  check` provides fixed weights, deterministic tier-first scoring, quote verification,
+  counts, tie/k disclosure, a stability audit, contract binding and companion reports.
+  It remains available for cases where those audits are worth the extra structure;
+  its canonical labels are `keep / maybe / exclude`, not the case's own labels.
+
+**Case standards and the case's output contract always outrank SiftRank's defaults.**
 
 It is designed for a Skill-authoring task where the evaluator installs the Skill at
 `/skills/weekly-skill`, runs official DeepSeek Harness on fixed cases under
@@ -23,9 +35,10 @@ original `output_contract` fields and `case_id`).
 The task names four failure modes of literature triage:
 
 1. **Title-keyword bias** — a paper with the right words in its title can study the
-   wrong population/object/design; SiftRank makes the agent judge the abstract and
-   records per-criterion verdicts, quote-verifies them, and refuses to `keep` on
-   title-only evidence.
+   wrong population/object/design; the primary path makes the agent judge the abstract,
+   use a three-part "title hit / abstract evidence / conclusion" rationale for traps,
+   and never include on title-only evidence. The audited pipeline adds per-criterion
+   verdicts and automatic quote verification.
 2. **Reviews vs original studies** — reviews are kept as background (`C_background`)
    under a primary-study question, not mixed into core evidence; they become core only
    under a synthesis question.
@@ -42,10 +55,11 @@ What is fixed in scripts (so it is reproducible): input discovery, normalisation
 criteria extraction/requiredness defaults, quote substring verification, dedupe
 candidates, evidence-strength caps, tier rules, scores/ranks/ties/k, counts,
 contract discovery/mapping, report/CSV/evidence artifacts, self-check, synthetic
-self-test. What only the agent does: read abstracts, decide relevance per criterion,
-choose supporting quotes, assign confidence/reason, resolve messy semantic cases and
-final contract content. A missing agent judgement becomes an explicit conservative
-fallback (pending, `status=partial`), never a fabricated keep/exclude.
+self-test, and a loose direct-result validator. What only the agent does: read
+abstracts, decide relevance, choose supporting quotes, assign confidence/reason,
+resolve messy semantic cases and final contract content. In the audited pipeline a
+missing agent judgement becomes an explicit conservative fallback (pending,
+`status=partial`), never a fabricated keep/exclude.
 
 ## Files
 
@@ -57,10 +71,10 @@ CHANGELOG.md                 version history
 LICENSE                      MIT
 GITHUB_URL.txt               public repository link (first line) + relative entry
 assets/config.json           weights, batch size, tier priority
-scripts/screen.py            CLI: prepare / show / status / assemble / commit / check
+scripts/screen.py            CLI: prepare / show / status / assemble / commit / check / validate
 scripts/lit_common.py        stdlib utilities + CSV/RIS/BibTeX/JSONL/Markdown readers
 scripts/lit_screen.py        intake, criteria, records, opinions, dedupe, tiers, scoring, ranking
-scripts/lit_output.py        contract binding, reports, independent checks, commit
+scripts/lit_output.py        contract binding, reports, independent checks, commit, direct validator
 scripts/selftest.py          synthetic end-to-end tests (128 assertions) + local A/B demo
 references/judgment-guide.md how to fill judgement cards; boundary cases
 references/method.md         algorithm, thresholds, rationale, limits, sources
@@ -70,10 +84,34 @@ examples/example_bundle.json 6 synthetic cases (18-record main + empty + ties + 
 examples/README.md           example notes / commands
 ```
 
-18 text files, ~0.56 MB total, no binaries/symlinks, no `.jsonl` in the package. Python
+18 text files, ~0.65 MB total, no binaries/symlinks, no `.jsonl` in the package. Python
 3.9+ standard library only; no network, no model calls, no third-party packages.
 
 ## Quick start (runtime)
+
+### Primary path: judge and write result.json directly
+
+1. Read `/input/case.json` and `/input/task.md` (and any material files they name).
+2. Immediately write a full-coverage skeleton to `/app/output/result.json`: the real
+   `case_id`, one entry per input record with `decision="pending"`, `status="partial"`,
+   and all required contract fields stubbed.
+3. Lock the case's labeling standard and its `output_contract`, then judge each work
+   unit from title + abstract + metadata (and supplied body text). Include a verbatim
+   quote and source locator for every inclusion and every evidence-based exclusion.
+4. Deduplicate/merge versions with a recall guard (every original id stays visible),
+   rank include > pending > exclude with transparent tie-breakers and k/priority zone,
+   and fill honest status, uncertainty, limitations and change records.
+5. Optionally run the loose validator and fix any errors:
+
+```bash
+python3 /skills/weekly-skill/scripts/screen.py validate
+```
+
+`validate` re-reads the actual input and the final `result.json`; it never overwrites
+the result. It writes `/app/work/direct_validate.json` and prints errors/warnings.
+The complete agent protocol and default rules are in **`SKILL.md`**.
+
+### Optional audited pipeline
 
 ```bash
 # 1) discover shape/criteria/records/dedupe/contract; writes /app/work/packet.md
@@ -93,8 +131,9 @@ python3 /skills/weekly-skill/scripts/screen.py commit
 python3 /skills/weekly-skill/scripts/screen.py check
 ```
 
-The full agent protocol, shortcuts, and failure handling are in **`SKILL.md`** and
-`references/judgment-guide.md`. Default paths are `/input`, `/app/work`, `/app/output`;
+The pipeline card protocol, shortcuts and failure handling are in
+`references/judgment-guide.md`; contract mapping is in
+`references/output-contract.md`. Default paths are `/input`, `/app/work`, `/app/output`;
 pass `--input`, `--work`, `--out` for local runs.
 
 ### Local run on the synthetic example
@@ -129,6 +168,7 @@ which creates its own temp dirs and does not shell out.)
 | `assemble` | verify cards/quotes; compute tiers/scores/ranks/tie groups/stability/counts/conflicts/review queue; bind contract; write **work** proposals and preview audit (never final `result.json`) |
 | `commit [--force]` | write reviewed `result.json` + report/review/evidence/contract_report/audit to `/app/output`; protects an existing result unless `--force` (a refused overwrite keeps the complete proposal in `result.proposed.json` + `proposed/`, leaving old result and companions untouched) |
 | `check [--json]` | independent re-check of committed `result.json` against input/contract/evidence; exit 0 pass, 1 errors |
+| `validate [--json] [--result PATH]` | loose read-only validation of a directly authored `result.json`: contract required fields (exact names)/types/enums/null/strict extra-field checks/companion file hints, every input record represented by a record object with a decision, ranking layers/alias duplicates/record-decision consistency/k/priority_zone, verbatim quotes and ownership/field/locator checks, per-include evidence, swapped/unknown DOIs, plus warnings for missing uncertainty/change records/research question; exit 0 pass, 1 errors; writes `work/direct_validate.json` |
 
 ## Input formats
 
@@ -158,7 +198,22 @@ which creates its own temp dirs and does not shell out.)
 
 ## Outputs (in `/app/output`)
 
-- **`result.json`** — primary deliverable: `case_id`, `status` (contract enum mapped)
+### Primary direct path
+
+- **`result.json`** — the deliverable: real `case_id`, honest `status`/`status_reason`,
+  all required `output_contract` fields (and required nested fields), full per-record
+  records with labels, rationale, verbatim evidence + source locators, `ranking` with
+  k/priority zone/tie reasons, `dedup_summary`, `conflicts`/review queue,
+  `uncertainty`/`limitations`, `assumptions`, `case_standard`, `evidence_log` and
+  `change_record`. Field names follow the case contract; see `SKILL.md` for the
+  recommended structure. `validate` checks it against the input.
+- Contract-named reports or files (e.g. `report_file`) if the contract asks for them.
+- An optional `/app/output/audit.json` if a strict contract leaves no place for audit
+  fields.
+
+### Optional audited pipeline artifacts
+
+- **`result.json`** — canonical deliverable: `case_id`, `status` (contract enum mapped)
   + `status_canonical`, `research_question`, `scope`, `criteria`, `counts`,
   `candidates` (full per-record audit), `ranked_candidates`, `top_k`, `duplicate_groups`,
   `conflicts`, `review_queue`, `evidence` (verified/unverified quotes + summary),
@@ -177,7 +232,7 @@ which creates its own temp dirs and does not shell out.)
 - `audit.json` — independent check result.
 - any contract-named report file (e.g. `screening-report.md`).
 
-`status`: `complete` = all canonical records semantically judged, no fallback/unverified
+`status` (pipeline): `complete` = all canonical records semantically judged, no fallback/unverified
 claims counted, no input errors, contract fields resolved. `partial` = missing
 judgements/fallback, unverified quotes, unreadable secondary files, unmatched cards or
 unresolved contract fields; limits are listed. `empty` = valid zero-candidate snapshot.
@@ -195,8 +250,9 @@ unresolved contract fields; limits are listed. `empty` = valid zero-candidate sn
   label/relevance/study_type/evidence_strength/confidence/reason; optional flags,
   duplicate/companion relation. Holistic card (label + evidence) supported.
 - **Evidence:** exact substring after whitespace/case normalisation, then a typographic-
-  only fallback (curly quotes/dashes/ligatures/punctuation); ellipsis/non-contiguous
-  rejected; no paraphrase; evidence strength capped by verified quotes; keep needs a
+  only fallback (curly quotes/dashes/ligatures/punctuation); ellipsis accepted only as a
+  disclosed multi-fragment fallback when every fragment verifies in order
+  (`contiguous:false`); no paraphrase; evidence strength capped by verified quotes; keep needs a
   verified abstract/body quote. A required `yes` may be supported by a general verified
   abstract/body quote elsewhere (`general_quote_only_criteria`, lower score); a claimed
   quote that fails verification still fails that criterion and gates to pending.
@@ -259,12 +315,17 @@ practice. Full references with URLs are in `references/method.md` §12.
 
 ## Maintenance
 
-- Version: `1.1.0` (contract-robustness and evidence-fallback hardening after the
-  first scored submission; v1.0.0 scored 65.0/100, rank 50 at the time of scoring).
+- Version: `1.2.0` — focused direct-authoring primary path plus optional audited
+  pipeline; adds the loose `validate` command. v1.0.0 scored 65.0/100, rank 50 at the
+  time of scoring; v1.1.0 (contract/resource hints, quote fallbacks, duplicate markers,
+  camelCase and gap softening) scored 62.6667. Public score trends and the v1.2
+  subtraction rationale are recorded in `SUBMISSION.md` and `CHANGELOG.md`.
 - `CHANGELOG.md` records changes; weights/batch size in `assets/config.json`; thresholds
   are constants in `scripts/lit_screen.py` (`dedupe_analysis`, `derive_record_decision`)
   and documented in `references/method.md`.
-- Self-test after any change: `python3 scripts/selftest.py` (128 assertions).
+- Self-test after any change: `python3 scripts/selftest.py` (128 assertions) and the
+  direct-path probe suite `tests/direct_validate_test.py` plus
+  `tests/regression_review.py` in the development workspace (outside this package).
 - Known limitations and recovery are in `references/failure-modes.md`; do not tune
   thresholds to hidden cases or claim unverified performance.
 

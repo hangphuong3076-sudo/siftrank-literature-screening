@@ -1,5 +1,10 @@
 # Failure modes and recovery (SiftRank)
 
+> **v1.2 note:** this table covers the optional audited pipeline. For the default
+> direct-authoring path, use the exception/status table in `SKILL.md` and run
+> `screen.py validate`; a failing validation is fixed by editing `result.json`, not by
+> running `assemble`/`commit`.
+
 SiftRank is fail-closed where possible: a missing judgement never becomes keep, a bad
 quote never counts as evidence, an unresolved contract field is flagged, and a
 readable-but-unstructured input is not silently called empty. This table maps the

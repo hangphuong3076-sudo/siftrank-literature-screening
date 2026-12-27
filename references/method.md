@@ -1,19 +1,30 @@
-# Method — SiftRank's deterministic pipeline and its boundaries
+> **v1.2 note:** the default path is direct authoring described in `SKILL.md`; this
+> document explains the shared rules and the optional deterministic pipeline
+> (`prepare → cards → assemble → commit → check`). Direct results are checked by
+> `screen.py validate`; case-provided standards/labels and output contracts always
+> override these defaults.
 
-This document explains what the scripts do, why, and where the limits are. The task is
-not "rank a lot of papers" or "use many features"; it is: **make each retain / pending /
-exclude decision evidence-grounded, put the genuinely useful papers where a reader will
-actually look, and let a second person recompute both.** The design follows the
-systematic-review tradition (explicit eligibility criteria, title/abstract screening
-that over-includes when uncertain, conservative deduplication, audit trail) and
-information-retrieval practice (tier-first ranking, deterministic tie-breaking, metrics
-only when a gold set exists). It does not claim to replace a full systematic review.
+# Method — SiftRank's rules, optional pipeline and boundaries
+
+This document explains what the scripts and rules do, why, and where the limits are.
+The task is not "rank a lot of papers" or "use many features"; it is: **make each
+retain / pending / exclude decision evidence-grounded, put the genuinely useful papers
+where a reader will actually look, and let a second person recompute both.** The design
+follows the systematic-review tradition (explicit eligibility criteria, title/abstract
+screening that over-includes when uncertain, conservative deduplication, audit trail)
+and information-retrieval practice (tier-first ranking, deterministic tie-breaking,
+metrics only when a gold set exists). It does not claim to replace a full systematic
+review.
 
 ## 1. Why a semantic/deterministic split
 
-Public attempts on this challenge that let a keyword engine decide relevance plateaued
-around 60–65 while a pipeline that made the **agent** judge each abstract and kept
-**scripts** for computation reached the low 70s. The lesson is structural, not a
+Public evidence on this challenge shows two different ceilings: keyword/rule engines
+that decide relevance themselves plateaued around 60–65, while solutions that made the
+**agent** judge each abstract and write the result directly reached 71–72, with scripts
+kept optional for validation. Our own v1.0 mandatory pipeline scored 65; the public
+`wuhedfdfd` trajectory reports 65 → 64 (more fields/scripts) → 69.67 (GitHub link) →
+71 (delete the intermediate layer, shrink the main Skill, direct result.json). The
+lesson is structural, not a
 trick: relevance against a research question is semantic; quote verification, counts,
 tiers, scores, ranks, ties and field mapping are mechanical and must be reproducible.
 SiftRank therefore:
@@ -103,8 +114,9 @@ Three-valued verdicts (`yes`/`no`/`unknown`) are normalised from booleans, `matc
 means the exclusion condition applies. A quote is verified by exact contiguous substring
 match after whitespace collapse and case folding; field hints are preferred, but the
 script searches title, abstract, body/full-text extras, authors, year, venue, type, DOI,
-URL, keywords, source and extra metadata. Non-contiguous quotes (ellipsis) are rejected;
-there is no fuzzy "repair". A second fallback allows typographic-only differences
+URL, keywords, source and extra metadata. An ellipsis quote is accepted only as a
+disclosed multi-fragment fallback when every fragment verifies in order in the same
+field (`contiguous:false`); there is no fuzzy "repair". A second fallback allows typographic-only differences
 (curly quotes/dashes, ligatures, punctuation/spacing); words and numbers must still
 match. Unverified quotes remain visible with `verified: false` and are never counted as
 evidence.
