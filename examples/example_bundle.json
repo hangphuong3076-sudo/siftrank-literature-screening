@@ -1211,7 +1211,6 @@
         "first": {
           "status_canonical": "partial",
           "contract_unresolved": [
-            "executive_summary",
             "custom_notes"
           ]
         },

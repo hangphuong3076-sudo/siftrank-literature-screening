@@ -46,9 +46,13 @@ For an **E (exclusion)** criterion, `yes` means *the exclusion condition applies
 (e.g. "Type 1 diabetes only" → yes when the record is type-1-only). For inclusion
 criteria, `yes` means the record satisfies it.
 
-A required inclusion criterion counts as verified only when its verdict is `yes`
-**and** a quote attached to that criterion passes the verbatim check. A `yes` without a
-quote is not usable as a gate; it is reported as unverified and blocks `keep`.
+A required inclusion criterion passes when its verdict is `yes` **and** either a quote
+attached to that criterion passes verification, or the record has at least one verified
+abstract/body quote elsewhere (general evidence). The latter is disclosed as
+`general_quote_only_criteria` and scores below fully criterion-anchored evidence. A
+claimed quote that **fails** verification is stricter: that criterion does not pass and
+the record is downgraded to pending. A `yes` with no quote anywhere in the record still
+blocks `keep`.
 
 ## 3. Evidence quotes
 
@@ -57,13 +61,16 @@ quote is not usable as a gate; it is reported as unverified and blocks `keep`.
   no stitching two sentences, no invented words.
 - Prefer one short sentence/fragment that directly supports the criterion. You can give
   several quotes per criterion in an `evidence` list; each is verified separately.
-- The script normalises whitespace and case before matching; punctuation must otherwise
-  be present. If a quote fails, it is kept in the output as `verified: false`, **not**
-  used as evidence; a required criterion then fails and the record is downgraded to
-  pending. Do not try to "repair" a failed quote by editing the input.
+- The script first checks an exact contiguous substring after whitespace/case folding,
+  then allows a typographic-only fallback (curly quotes, dashes, ligatures, extra
+  punctuation/spacing). Words and numbers must still match; no paraphrase is accepted.
+  If a quote still fails, it is kept in the output as `verified: false`, **not** used as
+  evidence; a required criterion with that failed quote is downgraded to pending. Do not
+  try to "repair" a failed quote by editing the input.
 - A quote from the title alone can support excluding (e.g. a retraction notice) but
-  cannot justify `keep`; `keep` needs an abstract/body quote. If the abstract is missing,
-  do **not** label `keep` — label `maybe` with reason `missing abstract`.
+  cannot justify `keep`; `keep` needs an abstract/body quote. If both abstract and any
+  supplied body text are missing, do **not** label `keep` — label `maybe` with reason
+  `missing abstract`.
 - Metadata-only quotes are acceptable for metadata criteria (year, study type, DOI).
 
 ## 4. Judgment order (use this, it mirrors the code)
@@ -105,6 +112,13 @@ holistic mode (no `verdicts`) in that situation instead. Holistic mode still enf
 explicit year windows from required time criteria: a year outside the window is excluded
 (`TIME_WINDOW_MISMATCH`), a missing year is pending (`MISSING_YEAR_FOR_TIME_WINDOW`),
 and a non-range time wording is pending unless you use per-criterion verdicts.
+
+A **non-time** required verdict may be missing while you still label `keep`, provided
+there is a verified substantive abstract/body quote, moderate+ evidence, confidence
+≥0.5, no contradicted required criterion and all explicit time gates pass. The script
+then keeps the record at `B_method`/`C_background` (never `A_core`) and discloses
+`REQUIRED_GAPS_SOFTENED` with the missing IDs. This is not a bypass for exclusions,
+time windows or failed quotes.
 
 ## 5. Boundary cases (the ones the task names)
 

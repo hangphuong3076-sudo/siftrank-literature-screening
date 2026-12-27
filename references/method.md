@@ -53,6 +53,11 @@ single paper object under an explicit candidate key and a singleton bibliographi
 under `materials` are also recognised; a material file descriptor without
 abstract/DOI/year+authors is not treated as a paper.
 
+Those companion files are still read as **resource hints**: text/JSON previews appear
+in the packet; fields of an `interface-example` contract are adopted when `case.json`
+has no usable output contract, and its field names are reported as non-binding hints
+when a case contract already exists.
+
 Supplied body/full-text fields (`fulltext`, `full_text`, `body`, `content`, `text`,
 `markdown`, `pdf_text`) are preserved as `fulltext` (up to 30,000 chars) and are
 available for evidence verification as `field=body`; they are carried into result
@@ -99,9 +104,16 @@ means the exclusion condition applies. A quote is verified by exact contiguous s
 match after whitespace collapse and case folding; field hints are preferred, but the
 script searches title, abstract, body/full-text extras, authors, year, venue, type, DOI,
 URL, keywords, source and extra metadata. Non-contiguous quotes (ellipsis) are rejected;
-there is no fuzzy "repair". Unverified quotes remain visible with `verified: false` and
-are never counted as evidence. A required criterion passes only with `yes` + a verified
-quote attached to it.
+there is no fuzzy "repair". A second fallback allows typographic-only differences
+(curly quotes/dashes, ligatures, punctuation/spacing); words and numbers must still
+match. Unverified quotes remain visible with `verified: false` and are never counted as
+evidence.
+
+A required inclusion criterion passes with `yes` + a verified criterion-specific quote,
+or — if no per-criterion quote was filed — with a `yes` + at least one verified
+abstract/body quote elsewhere in the record (`general_quote_only_criteria`, scoring
+below criterion-anchored evidence). A claimed quote that fails verification is *not*
+covered by that leniency: that criterion fails and the record goes pending.
 
 Evidence strength is derived from the verified quotes that support the decision and
 **capped** by what is actually verified: strong needs ≥2 supporting verified quotes;
@@ -142,6 +154,13 @@ The agent may lower a strength, not raise it above the verified cap. This preven
 not bypass explicit time windows: a required range from a time criterion is checked
 against `year` (out-of-window → excluded with a verified year quote; missing year →
 pending; a non-range time wording → pending, requiring per-criterion verdicts).
+
+**Narrow keep-gap softening:** an explicit agent `keep` with a verified substantive
+abstract/body quote, moderate+ evidence, confidence ≥0.5, no contradicted required
+criterion and all explicit time gates satisfied may keep when non-time required verdicts
+are missing/unknown; it is disclosed as `REQUIRED_GAPS_SOFTENED` and capped at
+`B_method`/`C_background` (never `A_core`). A failed quote or a time-gate failure is
+never softened.
 
 Tier priority is `A_core > B_method > C_background > E_pending`; excluded (`D`) and
 duplicates (`V`) are not ranked. `counts.unique_studies` counts distinct study units
@@ -195,6 +214,11 @@ Union-find over the deterministic working ids; only high-confidence evidence mer
 
 - exact normalised DOI, PMID, PMCID, arXiv id, OpenAlex id, S2 id, patent id → duplicate;
   shared patent family → `patent_family`;
+- explicit input markers (`duplicate_of`, `duplicate_export_of`, `version_of`,
+  `canonical_id`, `merged_into`; or `is_duplicate`/`duplicate_export`) are honoured as
+  conservative duplicate evidence and mark the referenced record as explicitly
+  canonical; `linked_report`/`companion_of`/`trial_id` extras are read as companion
+  signals;
 - identical normalised title (≥20 chars) with overlapping first-author surname or
   abstract similarity ≥0.6 (or both author-less and year-close) → duplicate;
 - near-identical title (≥0.92, ≥25 chars) **with author overlap and year difference ≤2
@@ -269,6 +293,15 @@ the old result **and its companion report/evidence/audit untouched**. `check` ve
 evidence quotes against the **input** records (not against editable result-side text)
 and compares title/DOI/year/abstract/body text with the input, so fabricated source
 text or stale quotes fail the audit.
+
+Alias/fallback coverage includes common organizer variants (`all_records_screened`,
+`exclusion_log`, `retained_records`, `pending_papers`, `duplicate_versions`,
+`query_summary`, `top_k_papers`, `ranking_method`, `total_records`, `evidence_quotes`,
+etc.); count-like number fields use the matching counter (`kept_count` → `counts.keep`);
+inclusion/exclusion criteria map to the correct side; query fields adapt to
+string/object/array. A companion `interface-example` contract is adopted only when
+`case.json` has no usable output contract; otherwise its fields are reported as
+non-binding hints.
 
 ## 11. Metrics boundary and evaluation
 

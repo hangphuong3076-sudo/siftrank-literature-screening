@@ -65,7 +65,8 @@ CONTRACT_SCHEMA = "siftrank-contract-report/1"
 # contract discovery / extraction
 # --------------------------------------------------------------------------- #
 
-CONTRACT_KEYS = {"output_contract", "result_contract", "output_schema", "required_outputs", "output_fields"}
+CONTRACT_KEYS = {"output_contract", "result_contract", "output_schema", "required_outputs", "output_fields",
+                 "outputcontract", "resultcontract", "outputschema", "requiredoutputs", "outputfields"}
 
 FIELD_META_KEYS = {
     "type", "description", "required", "optional", "fields", "field_list", "properties",
@@ -73,10 +74,13 @@ FIELD_META_KEYS = {
     "version", "format", "notes", "note", "example", "examples", "default", "schema",
     "result_json", "result", "schema_version", "encoding", "must_include", "top_level_fields",
     "required_output_fields", "task", "instructions", "title", "kind", "stub_fields",
+    "requiredfields", "optionalfields", "fieldlist", "statusenum", "statusvalues",
+    "allowedstatus", "toplevelfields", "requiredoutputfields", "mustinclude",
+    "resultjson", "resultschema", "softfields",
 }
 
 WRAPPER_KEYS = {"result_json", "result", "output", "outputs", "deliverables", "result_schema",
-                "schema", "contract", "spec", "payload"}
+                "schema", "contract", "spec", "payload", "resultjson", "resultschema"}
 
 STATUS_EQUIV = {
     "complete": ["complete", "completed", "success", "successful", "ok", "okay", "done", "answered", "final", "ready"],
@@ -141,6 +145,12 @@ def _norm_type(t: Any) -> str:
     return ""
 
 
+def _snake_field(name: Any) -> str:
+    """Normalise snake_case, camelCase and kebab-case contract field names."""
+    s = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(name or ""))
+    return re.sub(r"[^a-z0-9]+", "_", s.lower()).strip("_")
+
+
 def _desired_type(spec: Any) -> str:
     if isinstance(spec, dict):
         for k in ("type", "dtype", "kind", "value_type"):
@@ -193,7 +203,8 @@ def _looks_like_container(d: Any) -> bool:
     low = {str(k).lower() for k in d.keys()}
     return bool(low & {"required_fields", "optional_fields", "properties", "fields", "field_list",
                        "result_json", "result", "schema", "contract", "outputs", "deliverables",
-                       "required", "must_include", "top_level_fields"})
+                       "required", "must_include", "top_level_fields", "requiredfields",
+                       "optionalfields", "fieldlist", "resultjson", "mustinclude", "toplevelfields"})
 
 
 def _collect_fields(raw: Any) -> Tuple[OrderedDict, OrderedDict, List[str]]:
@@ -282,20 +293,21 @@ def _collect_fields(raw: Any) -> Tuple[OrderedDict, OrderedDict, List[str]]:
             return
         # explicit required/optional field lists
         for key in ("required_fields", "required_output_fields", "top_level_fields", "fields",
-                    "field_list", "must_include", "required"):
+                    "field_list", "must_include", "required", "requiredfields", "requiredoutputfields",
+                    "toplevelfields", "fieldlist", "mustinclude"):
             v = _ci_get(d, [key])
             if v is not None and not isinstance(v, bool):
                 if key == "required" and isinstance(v, dict):
                     add_names(v, True)
                 else:
                     add_names(v, True)
-        for key in ("optional_fields", "optional", "soft_fields"):
+        for key in ("optional_fields", "optional", "soft_fields", "optionalfields", "softfields"):
             v = _ci_get(d, [key])
             if v is not None and not isinstance(v, bool):
                 add_names(v, False)
         # wrappers
         for key in ("result_json", "result", "output", "outputs", "deliverables", "result_schema",
-                    "schema", "contract", "spec", "payload"):
+                    "schema", "contract", "spec", "payload", "resultjson", "resultschema"):
             if key not in d:
                 continue
             v = d.get(key)
@@ -351,7 +363,8 @@ def _find_status_enum(raw: Any) -> List[str]:
         if isinstance(obj, dict):
             for k, v in obj.items():
                 kl = str(k).lower()
-                if kl in {"status_enum", "status_values", "allowed_status", "status_options", "allowed_statuses"}:
+                if kl in {"status_enum", "status_values", "allowed_status", "status_options", "allowed_statuses",
+                          "statusenum", "statusvalues", "allowedstatus", "statusoptions", "allowedstatuses"}:
                     vals = v if isinstance(v, list) else (list(v.keys()) if isinstance(v, dict) else [])
                     strs = [str(x) for x in vals if isinstance(x, (str, int, float))]
                     if strs:
@@ -404,7 +417,8 @@ def _find_file_hints(fields: OrderedDict, optional: OrderedDict) -> Dict[str, st
         return ""
 
     for f, spec in list(fields.items()) + list(optional.items()):
-        if re.search(r"(^|_)(file|path|artifact|deliverable)$", f.lower()) or f.lower() in {"report", "report_file", "report_path"}:
+        fl = _snake_field(f)
+        if re.search(r"(^|_)(file|path|artifact|deliverable)$", fl) or fl in {"report", "report_file", "report_path"}:
             fn = extract(spec, f)
             if fn:
                 hints[f] = fn
@@ -496,8 +510,9 @@ def _compact_criteria_hits(hits: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         out.append({
             "id": h.get("id"), "type": h.get("type"), "facet": h.get("facet"),
             "required": h.get("required"), "verdict": h.get("verdict"),
-            "verified_quote": h.get("verified_quote"), "quote": h.get("quote", ""),
-            "field": h.get("field", ""),
+            "verified_quote": h.get("verified_quote"), "quote_failed": bool(h.get("quote_failed")),
+            "quote": h.get("quote", ""),
+            "field": h.get("field", ""), "general_quote_supports": bool(h.get("general_quote_supports")),
         })
     return out
 
@@ -566,7 +581,7 @@ def _trim_candidate(r: Dict[str, Any]) -> Dict[str, Any]:
         "opinions", "label", "decision", "tier", "relevance", "score", "score_parts", "rank", "tie_group",
         "study_type", "confidence", "evidence_strength", "verified_quote_count", "unverified_quote_count",
         "has_substantive_verified", "title_only_evidence", "reason", "decision_basis", "reason_codes",
-        "required_not_verified", "opinion_conflict", "conflict_adjudication", "conflict_basis_quote",
+        "required_not_verified", "general_quote_only_criteria", "opinion_conflict", "conflict_adjudication", "conflict_basis_quote",
         "fallback", "is_canonical", "duplicate_of", "canonical_for", "companion_of", "study_unit",
     ]
     for k in keep_order:
@@ -1077,6 +1092,64 @@ ALIASES: Dict[str, List[str]] = {
     "review_links": ["review_links"],
     "boundary_tie": ["boundary_tie"],
     "queries_used": ["queries"],
+    "all_records_screened": ["screening_results", "candidates"],
+    "screened": ["screening_results", "candidates"],
+    "screen_table": ["screening_results", "candidates"],
+    "decision_table": ["screening_results", "candidates"],
+    "inclusion_decisions": ["screening_results", "candidates"],
+    "exclusion_log": ["excluded_records"],
+    "excluded_papers": ["excluded_records"],
+    "excluded_studies": ["excluded_records"],
+    "retained": ["kept_records"],
+    "retained_papers": ["kept_records"],
+    "retained_records": ["kept_records"],
+    "included_papers": ["kept_records"],
+    "included_studies": ["kept_records"],
+    "pending_papers": ["pending_records"],
+    "pending_studies": ["pending_records"],
+    "uncertain_papers": ["pending_records"],
+    "uncertain_records": ["pending_records"],
+    "maybe_papers": ["pending_records"],
+    "duplicate_versions": ["duplicate_groups"],
+    "duplicate_exports": ["duplicate_groups", "duplicate_records"],
+    "version_clusters": ["duplicate_groups"],
+    "conflict_log": ["conflicts"],
+    "disagreement_log": ["conflicts"],
+    "opinion_conflicts": ["conflicts"],
+    "query_summary": ["queries"],
+    "query_overview": ["queries"],
+    "queries_summary": ["queries"],
+    "search_queries_used": ["queries"],
+    "ranking_method": ["method"],
+    "scoring_rubric": ["method", "criteria"],
+    "decision_rules": ["method"],
+    "tie_policy": ["method", "tie_groups"],
+    "scope_summary": ["scope"],
+    "top_k_papers": ["top_k"],
+    "top_k_list": ["top_k"],
+    "ranked_shortlist": ["ranked_candidates", "top_k"],
+    "ranked_list": ["ranked_candidates", "top_k"],
+    "priority_ranking": ["ranked_candidates"],
+    "ordered_results": ["ranked_candidates"],
+    "final_shortlist": ["top_k", "ranked_candidates"],
+    "recommended_papers": ["top_k"],
+    "top_papers": ["top_k"],
+    "search_inputs": ["queries"],
+    "total_records": ["counts"],
+    "record_count": ["counts"],
+    "number_of_records": ["counts"],
+    "n_records": ["counts"],
+    "coverage_summary": ["counts"],
+    "conservation": ["counts"],
+    "selection_rationale": ["candidates"],
+    "rationales": ["candidates"],
+    "evidence_quotes": ["evidence"],
+    "supporting_quotes": ["evidence"],
+    "audit_report": ["self_check"],
+    "validation_report": ["self_check"],
+    "limitations_and_uncertainties": ["limitations", "uncertainties"],
+    "omissions": ["limitations", "uncertainties"],
+    "unresolved": ["uncertainties"],
 }
 
 
@@ -1153,60 +1226,96 @@ def _as_object(value: Any) -> Dict[str, Any]:
 
 
 def _semantic_fallback(field: str, desired: str, result: Dict[str, Any]) -> Tuple[Any, str]:
-    f = re.sub(r"[^a-z0-9]+", "_", field.lower()).strip("_")
+    r = _canonical_view(result)
+    f = _snake_field(field)
     tokens = f.split("_")
     tl = f
+    counts = r.get("counts") if isinstance(r.get("counts"), dict) else {}
     # file-like outputs
     if "report" in tl and desired == "string":
         return "report.md", "file"
     if any(x in tl for x in ("path", "file", "artifact")) and desired == "string":
         return "evidence.json", "file"
-    # counts / coverage
-    if any(x in tokens for x in ("count", "total", "num", "size", "rate", "coverage", "conservation")) and desired in {"object", "number", ""}:
-        return result.get("counts") if desired != "number" else result.get("counts", {}).get("records_total"), "heuristic"
-    if any(x in tokens for x in ("rank", "order", "priorit", "shortlist", "top", "recommend")) and desired in {"array", ""}:
-        return _topk_list(result), "heuristic"
-    if any(x in tokens for x in ("screen", "candidate", "record", "paper", "article", "document", "result", "judg", "decision")) and desired in {"array", ""}:
-        return result.get("screening_results") if "screen" in tl else result.get("candidates"), "heuristic"
-    if any(x in tokens for x in ("evid", "quote", "source", "proven", "anchor", "citation")) and desired in {"array", "object", ""}:
-        ev = result.get("evidence") or {}
-        return (ev.get("quotes", []) if desired != "object" else ev), "heuristic"
-    if any(x in tokens for x in ("limit", "uncertain", "gap", "caveat", "unknown", "missing", "risk")) and desired in {"array", ""}:
-        return result.get("limitations"), "heuristic"
-    if any(x in tokens for x in ("review", "human", "pending", "flag", "manual")) and desired in {"array", ""}:
-        return result.get("review_queue"), "heuristic"
-    if any(x in tokens for x in ("dup", "version", "merge", "cluster")) and desired in {"array", ""}:
-        return result.get("duplicate_groups"), "heuristic"
-    if any(x in tokens for x in ("conflict", "disagree", "opinion", "annotat", "reviewer")) and desired in {"array", ""}:
-        return result.get("conflicts"), "heuristic"
-    if any(x in tokens for x in ("quer", "search", "retriev")) and desired in {"array", ""}:
-        return result.get("queries"), "heuristic"
-    if any(x in tokens for x in ("criteria", "rubric", "inclusion", "exclusion", "eligib", "criteri")) and desired in {"object", "array", ""}:
-        return result.get("criteria"), "heuristic"
-    if any(x in tokens for x in ("method", "rule", "weight", "formula", "tiebreak")) and desired in {"object", "string", ""}:
-        return result.get("method"), "heuristic"
-    if any(x in tokens for x in ("stabil", "robust", "sensitiv")) and desired in {"object", ""}:
-        return result.get("stability"), "heuristic"
-    if any(x in tokens for x in ("error", "warning", "failure")) and desired in {"array", ""}:
-        return result.get("errors") or result.get("warnings"), "heuristic"
-    if any(x in tokens for x in ("question", "topic", "objective")) and desired in {"string", ""}:
-        return result.get("research_question"), "heuristic"
-    if any(x in tokens for x in ("scope", "time", "year", "range", "window")) and desired in {"object", "string", ""}:
-        return result.get("scope"), "heuristic"
-    if any(x in tokens for x in ("k", "cutoff", "budget")) and desired in {"number", ""}:
-        return result.get("k"), "heuristic"
+    # queries before generic summary (query_summary / query_overview)
+    if any(x in tokens for x in ("quer", "queries", "retriev", "search")) and "summary" in tokens:
+        return r.get("queries"), "heuristic"
+    if any(x in tokens for x in ("quer", "queries", "retriev")) and desired in {"array", "object", "string", ""}:
+        return r.get("queries"), "heuristic"
+    # criteria / status / question / scope / k
+    if any(x in tokens for x in ("criteria", "criterion", "rubric", "inclusion", "exclusion", "eligib")):
+        return r.get("criteria"), "heuristic"
+    if any(x in tokens for x in ("status", "state", "outcome")):
+        return r.get("status_canonical") or r.get("status"), "heuristic"
+    if any(x in tokens for x in ("question", "topic", "objective", "goal")):
+        return r.get("research_question"), "heuristic"
+    if any(x in tokens for x in ("scope", "timeframe", "window")):
+        return r.get("scope"), "heuristic"
+    if f in {"k", "top_k", "topk", "cutoff"}:
+        return r.get("k"), "heuristic"
+    # summary / counts
+    if "summary" in tokens or "overview" in tokens or "findings" in tokens or "main" in tokens:
+        if any(x in tokens for x in ("count", "total", "screen", "screening")):
+            return counts, "heuristic"
+        if desired == "string":
+            return r.get("summary", ""), "heuristic"
+        return r.get("main_result", {}), "heuristic"
+    if any(x in tokens for x in ("count", "total", "num", "number", "size", "rate", "coverage", "conservation")):
+        if desired == "number":
+            return counts.get("records_total", 0), "heuristic"
+        return counts, "heuristic"
+    # retained / excluded / pending / duplicates / conflicts
+    if any(x in tokens for x in ("kept", "retain", "retained", "included", "selected")):
+        return r.get("kept_records"), "heuristic"
+    if any(x in tokens for x in ("excluded", "exclude", "rejected", "rejected_records")):
+        return r.get("excluded_records"), "heuristic"
+    if any(x in tokens for x in ("pending", "uncertain", "maybe")):
+        return r.get("pending_records"), "heuristic"
+    if any(x in tokens for x in ("duplicate", "duplicates", "dup", "version", "merge", "cluster")):
+        if "record" in tokens and "group" not in tokens:
+            return r.get("duplicate_records"), "heuristic"
+        return r.get("duplicate_groups"), "heuristic"
+    if any(x in tokens for x in ("conflict", "disagree", "disagreement", "opinion", "annotat", "reviewer")):
+        return r.get("conflicts"), "heuristic"
+    if any(x in tokens for x in ("review", "human", "manual", "flag", "queue")):
+        return r.get("review_queue"), "heuristic"
+    # evidence
+    if any(x in tokens for x in ("evid", "evidence", "quote", "quotes", "source", "proven", "anchor", "citation")):
+        ev = r.get("evidence") or {}
+        return (ev if desired == "object" else ev.get("quotes", [])), "heuristic"
+    # ranked / top
+    if any(x in tokens for x in ("rank", "ranking", "ranked", "order", "priorit", "shortlist", "top", "recommend")):
+        if "method" in tokens or "rubric" in tokens or "rule" in tokens:
+            return r.get("method"), "heuristic"
+        return _topk_list(r), "heuristic"
+    # screened / candidates
+    if any(x in tokens for x in ("screen", "screened", "screening", "candidate", "record", "paper", "article", "document", "judg", "decision")):
+        if any(x in tokens for x in ("screen", "screened", "screening")):
+            return r.get("screening_results"), "heuristic"
+        return r.get("candidates"), "heuristic"
+    if any(x in tokens for x in ("method", "rule", "weight", "formula", "tiebreak", "weighting")):
+        return r.get("method"), "heuristic"
+    if any(x in tokens for x in ("stabil", "robust", "sensitiv")):
+        return r.get("stability"), "heuristic"
+    if any(x in tokens for x in ("error", "warning", "failure", "failures")):
+        return r.get("errors") or r.get("warnings"), "heuristic"
+    if any(x in tokens for x in ("limit", "limitation", "uncertain", "gap", "caveat", "unknown", "missing", "risk", "omission")):
+        if "limit" in tokens and not any(x in tokens for x in ("uncertain", "gap", "caveat", "unknown", "missing", "risk")):
+            return r.get("limitations"), "heuristic"
+        if not any(x in tokens for x in ("limit", "gap", "caveat", "risk", "omission")):
+            return r.get("uncertainties"), "heuristic"
+        return list(r.get("limitations", []) or []) + list(r.get("uncertainties", []) or []), "heuristic"
     # generic by desired type
     if desired == "string":
-        return result.get("summary", ""), "fallback"
+        return r.get("summary", ""), "fallback"
     if desired == "array":
-        return result.get("top_k", []), "fallback"
+        return _topk_list(r), "fallback"
     if desired == "object":
-        return result.get("main_result", {}), "fallback"
+        return r.get("main_result", {}), "fallback"
     if desired == "number":
-        return result.get("counts", {}).get("records_total", 0), "fallback"
+        return counts.get("records_total", 0), "fallback"
     if desired == "boolean":
-        return result.get("status") in {"complete", "completed", "success", "ok"}, "fallback"
-    return result.get("main_result", {}), "fallback"
+        return r.get("status_canonical") == "complete", "fallback"
+    return r.get("main_result", {}), "fallback"
 
 
 def _map_status(canonical: str, enum: List[str]) -> str:
@@ -1249,13 +1358,51 @@ def _resolve_value(field: str, spec: Any, result: Dict[str, Any], contract_info:
     """Return (value, source, quality, unresolved)."""
     desired = _desired_type(spec)
     low = field.strip().lower()
-    fns = re.sub(r"[^a-z0-9]+", "_", low).strip("_")
+    fns = _snake_field(field)
     # k / top_k are overloaded: a number means the cutoff, an array means the records.
     if fns in {"top_k", "topk", "top_k_size", "k"} and desired == "number":
         return result.get("k"), "k", "alias", False
     if fns in {"k", "top_k", "topk", "top_k_results", "top_results", "top_candidates", "shortlist",
                "recommended", "recommendations"} and desired in {"array", ""}:
         return _topk_list(result), "top_k", "alias", False
+    r = _canonical_view(result)
+    counts = r.get("counts") if isinstance(r.get("counts"), dict) else {}
+    tokens = fns.split("_")
+    # criteria containers are not a flat list; map the side explicitly
+    if fns in {"inclusion_criteria", "inclusion_rule", "inclusion_rules", "inclusion"}:
+        return _adapt_value(r.get("criteria", {}).get("inclusion", []), desired or "array", field, r), "criteria.inclusion", "heuristic", False
+    if fns in {"exclusion_criteria", "exclusion_rule", "exclusion_rules", "exclusion"}:
+        return _adapt_value(r.get("criteria", {}).get("exclusion", []), desired or "array", field, r), "criteria.exclusion", "heuristic", False
+    # query fields are lists of query objects; expose text/object/array sensibly
+    if fns in {"query", "queries", "search_queries", "query_inputs", "query_summary", "query_overview",
+               "queries_summary", "queries_used", "search_inputs", "query_text", "actual_queries",
+               "search_terms", "search_query"}:
+        qs = r.get("queries", []) or []
+        if desired == "string":
+            text = "; ".join(str(q.get("query", "")) for q in qs if isinstance(q, dict) and q.get("query"))
+            if qs and not text:
+                text = json.dumps(qs, ensure_ascii=False)
+            return text, "queries", "alias", False
+        if desired == "object":
+            return {"queries": qs, "count": len(qs)}, "queries", "alias", False
+        return qs, "queries", "alias", False
+    # count-like fields asked as numbers must use the right counter, not len(counts)
+    if desired == "number" and (any(t in tokens for t in ("count", "total", "number", "num")) or fns in {"n_records", "record_count"}):
+        if any(t in tokens for t in ("kept", "keep", "retain", "retained", "included", "selected")):
+            return counts.get("keep", 0), "counts.keep", "alias", False
+        if any(t in tokens for t in ("excluded", "exclude", "rejected")):
+            return counts.get("exclude", 0), "counts.exclude", "alias", False
+        if any(t in tokens for t in ("pending", "maybe", "uncertain")):
+            return counts.get("maybe", 0), "counts.maybe", "alias", False
+        if any(t in tokens for t in ("duplicate", "duplicates", "dup", "merged")):
+            return counts.get("duplicate", 0), "counts.duplicate", "alias", False
+        if "core" in tokens:
+            return counts.get("core", 0), "counts.core", "alias", False
+        if "unique" in tokens and "stud" in fns:
+            return counts.get("unique_studies", 0), "counts.unique_studies", "alias", False
+        if "unique" in tokens:
+            return counts.get("unique_works", 0), "counts.unique_works", "alias", False
+        return counts.get("records_total", 0), "counts.records_total", "alias", False
     # exact canonical key
     if field in result:
         val = result[field]
@@ -2036,10 +2183,18 @@ def run_checks(result: Dict[str, Any], intake: Dict[str, Any], contract_info: Di
             if rr.get("has_substantive_verified") is False or not (actual_fields & {"abstract", "body"}):
                 ev_issue.append("%s keep without verified abstract/body quote" % rid)
             for h in rr.get("criteria_hits", []) or []:
-                if h.get("type") == "include" and h.get("required") and not (h.get("verdict") == "yes" and h.get("verified_quote")):
+                required_ok = (h.get("verdict") == "yes" and (
+                    h.get("verified_quote") or
+                    (h.get("general_quote_supports") and not h.get("quote_failed")
+                     and bool(actual_fields & {"abstract", "body"}))))
+                if h.get("type") == "include" and h.get("required") and not required_ok:
                     # A review retained as background under a primary-study
                     # question need not satisfy the primary-study design gate.
                     if h.get("facet") == "study_type" and rr.get("tier") == "C_background" and rr.get("study_type") == "review":
+                        continue
+                    if ("REQUIRED_GAPS_SOFTENED" in (rr.get("reason_codes") or [])
+                            and rr.get("tier") in {"B_method", "C_background"}
+                            and bool(actual_fields & {"abstract", "body"})):
                         continue
                     ev_issue.append("%s keep with required criterion %s not verified" % (rid, h.get("id")))
         elif lab == "exclude":

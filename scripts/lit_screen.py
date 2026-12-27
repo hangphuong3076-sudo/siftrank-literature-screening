@@ -13,6 +13,7 @@ import math
 import os
 import re
 import sys
+import unicodedata
 from collections import OrderedDict, defaultdict
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
@@ -116,32 +117,38 @@ def load_config() -> Dict[str, Any]:
 # --------------------------------------------------------------------------- #
 
 TITLE_KEYS = ["title", "paper_title", "article_title", "title_text", "display_name", "name",
+              "papertitle", "articletitle", "titletext", "displayname",
               "tittle", "题名", "标题", "标题文本", "题目"]
 ABSTRACT_KEYS = ["abstract", "abstract_text", "summary", "description", "teaser", "abstract_en",
-                 "摘要", "摘要文本", "摘要内容"]
+                 "abstracttext", "摘要", "摘要文本", "摘要内容"]
 AUTHOR_KEYS = ["authors", "author", "authors_list", "creator", "creators", "byline",
-               "author_names", "作者", "作者列表"]
+               "author_names", "authornames", "authorslist", "作者", "作者列表"]
 YEAR_KEYS = ["year", "publication_year", "pub_year", "published_year", "date", "published",
-             "issued", "publication_date", "pub_date", "年份", "发表年份", "出版年", "出版年份"]
+             "issued", "publication_date", "pub_date", "publicationyear", "pubyear", "publicationdate",
+             "年份", "发表年份", "出版年", "出版年份"]
 VENUE_KEYS = ["venue", "journal", "journal_title", "conference", "publication", "container_title",
-              "source_title", "booktitle", "publisher", "期刊", "来源", "期刊名", "出处", "刊物"]
+              "source_title", "booktitle", "publisher", "journaltitle", "sourcetitle", "containertitle",
+              "期刊", "来源", "期刊名", "出处", "刊物"]
 DOI_KEYS = ["doi", "DOI", "digital_object_identifier", "doi_url"]
-PMID_KEYS = ["pmid", "pubmed_id"]
-PMCID_KEYS = ["pmcid", "pmc_id"]
-ARXIV_KEYS = ["arxiv", "arxiv_id", "eprint", "arxiv_url"]
-OPENALEX_KEYS = ["openalex_id", "openalex"]
-S2_KEYS = ["s2_id", "corpus_id", "semantic_scholar_id", "s2_paper_id"]
-URL_KEYS = ["url", "link", "href", "landing_page", "source_url", "record_url", "链接"]
+PMID_KEYS = ["pmid", "pubmed_id", "pubmedid"]
+PMCID_KEYS = ["pmcid", "pmc_id", "pmcid"]
+ARXIV_KEYS = ["arxiv", "arxiv_id", "eprint", "arxiv_url", "arxivid"]
+OPENALEX_KEYS = ["openalex_id", "openalex", "openalexid"]
+S2_KEYS = ["s2_id", "corpus_id", "semantic_scholar_id", "s2_paper_id", "s2id", "semanticscholarid"]
+URL_KEYS = ["url", "link", "href", "landing_page", "source_url", "record_url", "sourceurl", "链接"]
 TYPE_KEYS = ["type", "publication_type", "pub_type", "document_type", "entry_type",
-             "venue_type", "record_type", "item_type", "文献类型", "类型"]
+             "venue_type", "record_type", "item_type", "publicationtype", "documenttype", "recordtype",
+             "itemtype", "文献类型", "类型"]
 KEYWORD_KEYS = ["keywords", "keyword", "terms", "index_terms", "关键词"]
 LANGUAGE_KEYS = ["language", "lang", "语种"]
 SOURCE_KEYS = ["source", "database", "source_db", "provider", "data_source", "origin",
-               "retrieved_from", "数据库", "来源库"]
-QUERY_KEYS = ["query", "search_query", "query_string", "retrieved_by", "matched_query", "检索式"]
-QUERY_ID_KEYS = ["query_id", "qid", "search_id"]
+               "retrieved_from", "sourcedb", "datasource", "数据库", "来源库"]
+QUERY_KEYS = ["query", "search_query", "query_string", "retrieved_by", "matched_query",
+              "searchquery", "querystring", "检索式"]
+QUERY_ID_KEYS = ["query_id", "qid", "search_id", "queryid"]
 ID_KEYS = ["id", "record_id", "candidate_id", "paper_id", "doc_id", "work_id", "item_id",
-           "rid", "key", "unique_id", "编号"]
+           "rid", "key", "unique_id", "recordid", "candidateid", "paperid", "docid", "workid",
+           "itemid", "编号"]
 PATENT_KEYS = ["patent_id", "patent_number", "publication_number"]
 FAMILY_KEYS = ["family_id", "patent_family_id", "simple_family_id", "docdb_family_id"]
 TRIAL_KEYS = ["trial_id", "clinical_trial_id", "registration_id", "nct_id", "registry_id"]
@@ -155,7 +162,9 @@ SKIP_META_KEYS = {"output_contract", "output_schema", "outputs", "deliverables",
                   "result_contract", "contract", "output_fields", "interface_example",
                   "interface-example", "interface_template", "execution_contract",
                   "execution-contract", "example_output", "example_result", "sample_output",
-                  "sample_result"}
+                  "sample_result", "outputcontract", "outputschema", "requiredoutputs", "resultcontract",
+                  "outputfields", "interfaceexample", "interface-template", "executioncontract",
+                  "exampleoutput", "exampleresult", "sampleoutput", "sampleresult"}
 
 INCLUDE_KEYS = {"inclusion", "inclusion_criteria", "inclusioncriteria", "include", "includes",
                 "eligibility_inclusion", "inclusion_rule", "inclusion_rules", "included",
@@ -167,17 +176,24 @@ LABELING_KEYS = {"annotation_standard", "annotation_guideline", "annotation_guid
                  "labelling_guide", "labeling_standard", "labelling_standard", "labeling_standard_manual",
                  "codebook", "screening_rules", "screening_manual", "annotation_protocol", "reviewer_guide",
                  "review_guide", "annotation", "rubric", "labeling_rules", "labelling_rules",
+                 "annotationstandard", "annotationguideline", "labelingguide", "labellingguide",
+                 "labelingstandard", "labellingstandard", "screeningrules", "screeningmanual",
+                 "annotationprotocol", "reviewerguide", "reviewguide", "labelingrules", "labellingrules",
                  "标注标准", "标注指南", "筛选规则", "判定标准", "编码手册"}
-PICO_KEYS = {"pico", "pico_criteria", "pico_elements", "pico_scope"}
+PICO_KEYS = {"pico", "pico_criteria", "pico_elements", "pico_scope", "picocriteria", "picoelements"}
 SCOPE_KEYS = {"scope", "retrieval_scope", "search_scope", "screening_scope", "review_scope"}
 QUERY_CONTAINERS = {"queries", "search_queries", "query_inputs", "query_log", "retrieval_queries",
                     "search_log", "actual_queries", "query_set", "query_plan", "search_strategy",
+                    "searchqueries", "queryinputs", "querylog", "retrievalqueries", "searchlog",
+                    "actualqueries", "queryset", "queryplan", "searchstrategy",
                     "检索式", "查询式", "检索输入", "检索词"}
 OPINION_CONTAINERS = {"opinions", "opinion", "annotations", "annotation", "reviews", "reviewer_opinions",
                       "reviewer_labels", "reviewer_judgments", "annotator_labels", "annotator_opinions",
                       "votes", "reviewer_votes", "labels", "judgments", "decisions", "assessments",
                       "manual_labels", "screening_opinions", "screening_labels", "fixtures",
-                      "评审意见", "标注意见", "标注", "人工标注", "意见"}
+                      "revieweropinions", "reviewerlabels", "reviewerjudgments", "annotatorlabels",
+                      "annotatoropinions", "reviewervotes", "manuallabels", "screeningopinions",
+                      "screeninglabels", "评审意见", "标注意见", "标注", "人工标注", "意见"}
 OPINION_SCALARS = {"label", "screen_label", "relevance_label", "decision", "verdict", "relevant",
                    "relevance", "is_relevant", "include", "exclude", "recommendation", "assessment"}
 
@@ -185,6 +201,10 @@ CAND_KEYS = {"candidates", "records", "papers", "hits", "works", "items", "docum
              "corpus", "candidate_set", "pool", "retrieved", "search_results", "results", "articles",
              "publications", "entries", "record_list", "candidate_records", "retrieved_records",
              "hits_list", "search_hits", "candidate_papers", "records_list", "snapshot", "batch",
+             "candidatepapers", "searchresults", "candidaterecords", "retrievedrecords",
+             "candidateset", "recordlist", "candidatelist", "candidatelist", "searchhits",
+             "hitslist", "recordslist", "paperlist", "documentslist", "articleslist",
+             "publicationslist", "literaturelist", "resultslist",
              "候选文献", "候选集", "候选记录", "文献列表", "检索结果", "文献记录"}
 
 # Subtrees that must never be mined for candidate papers: they hold rules,
@@ -1124,6 +1144,11 @@ def normalize_record(raw: Dict[str, Any], rid: str, source_file: str, ctx: Optio
         keywords = norm_space(keywords)
     language = norm_space(_ci_get(raw, LANGUAGE_KEYS))
     source_db = norm_space(_ci_get(raw, SOURCE_KEYS)) or norm_space(ctx.get("source_db", ""))
+    duplicate_marker_ref = norm_space(_ci_get(
+        raw, ["duplicate_of", "duplicate_export_of", "version_of", "canonical_id",
+              "canonical_record_id", "merged_into"]))
+    duplicate_marker = boolish(_ci_get(
+        raw, ["is_duplicate", "duplicate_export", "is_duplicate_export"]), False)
     query_vals: List[str] = []
     for k in QUERY_KEYS:
         qv = _ci_get(raw, [k])
@@ -1211,6 +1236,8 @@ def normalize_record(raw: Dict[str, Any], rid: str, source_file: str, ctx: Optio
         "query_id": query_id,
         "trial_ids": trial_ids,
         "source_file": source_file,
+        "duplicate_marker_ref": duplicate_marker_ref,
+        "duplicate_marker": duplicate_marker,
         "path": ctx.get("path", ""),
         "extra": extra,
         "flags": flags,
@@ -1474,7 +1501,8 @@ def _extract_question(case_obj: Any, task_md: str) -> Tuple[str, str]:
         return best if best else (None, "")
 
     rq, src = find(case_obj, ["research_question", "researchquestion", "research_goal", "research_objective",
-                              "question", "main_question", "topic", "objective", "goal",
+                              "researchquestion", "researchgoal", "researchobjective",
+                              "question", "main_question", "mainquestion", "topic", "objective", "goal",
                               "研究问题", "科研问题", "研究目标", "研究主题"], SKIP_META_KEYS)
     if rq:
         return rq, src
@@ -1492,7 +1520,8 @@ def _extract_question(case_obj: Any, task_md: str) -> Tuple[str, str]:
 
 
 def _extract_case_id(case_obj: Any, task_md: str, input_dir: Path) -> Tuple[str, str]:
-    for keys in (["case_id"], ["caseId"], ["case"], ["task_id"], ["案例编号"], ["案例id"]):
+    for keys in (["case_id"], ["caseId"], ["caseid"], ["case"], ["task_id"], ["taskid"],
+                 ["案例编号"], ["案例id"]):
         for path, k, v in _walk_kv(case_obj, skip=SKIP_META_KEYS):
             if str(k).lower() in {x.lower() for x in keys} and isinstance(v, (str, int, float)):
                 s = norm_space(v)
@@ -1517,7 +1546,8 @@ def _extract_scope(case_obj: Any) -> Dict[str, Any]:
             continue
         kl = str(k).lower()
         if kl in {"timeframe", "date_range", "time_window", "publication_window", "year_range", "years",
-                  "publication_years", "date_window"} and isinstance(v, (str, int, list)):
+                  "publication_years", "date_window", "daterange", "timewindow", "publicationwindow",
+                  "yearrange", "publicationyears", "datewindow"} and isinstance(v, (str, int, list)):
             scope.setdefault("timeframe", stringify_value(v))
         elif kl in {"databases", "database", "sources", "data_sources"} and isinstance(v, (str, list)) and len(str(v)) < 1000:
             scope.setdefault("databases", v)
@@ -1536,7 +1566,8 @@ def _extract_k(case_obj: Any, task_md: str) -> Tuple[int, str]:
             if any(str(p).lower() in CAND_KEYS for p in path):
                 continue
             kl = str(k).lower()
-            if kl in {"k", "top_k", "topk", "target_k", "n_top", "return_k", "max_results", "max_results_to_return",
+            if kl in {"k", "top_k", "topk", "target_k", "targetk", "n_top", "ntop", "return_k", "returnk",
+                      "max_results", "maxresults", "max_results_to_return", "maxresultstoreturn",
                       "返回数量", "篇数"}:
                 n = None
                 if isinstance(v, (int, float)) and not isinstance(v, bool):
@@ -1576,7 +1607,8 @@ def _extract_contract_raw(case_obj: Any) -> Tuple[Any, str]:
         if any(str(p).lower() in CAND_KEYS for p in path):
             continue
         kl = str(k).lower()
-        if kl in {"output_contract", "result_contract", "output_schema", "required_outputs", "output_fields"}:
+        if kl in {"output_contract", "result_contract", "output_schema", "required_outputs", "output_fields",
+                  "outputcontract", "resultcontract", "outputschema", "requiredoutputs", "outputfields"}:
             if isinstance(v, (dict, list, str)):
                 return v, _path_str(path + (str(k),))
     return None, ""
@@ -1632,6 +1664,8 @@ def _canonical_score(r: Dict[str, Any]) -> float:
         s += 0.5
     if r.get("is_canonical") or boolish(r.get("canonical"), False):
         s += 10.0
+    if r.get("_explicit_canonical"):
+        s += 12.0
     if r.get("retracted"):
         s -= 5.0
     for f, w in (("abstract", 0.6), ("authors", 0.5), ("year", 0.5), ("venue", 0.6),
@@ -1770,10 +1804,29 @@ def dedupe_analysis(records: List[Dict[str, Any]], judgments: Optional[Dict[str,
             sim = title_similarity(r.get("title", ""), r2.get("title", ""))
             if sim >= 0.72 and _author_overlap(r, r2):
                 add_companion(i, j, "companion-report marker + similar title + shared author")
-    # explicit link fields
+    # input-labelled duplicate/version markers (e.g. duplicate_of / is_duplicate)
+    for i, r in enumerate(records):
+        ref = norm_space(r.get("duplicate_marker_ref"))
+        if not ref:
+            continue
+        target_idx = None
+        for j, r2 in enumerate(records):
+            if i == j:
+                continue
+            if (ref == r2.get("rid") or ref == norm_space(r2.get("id"))
+                    or (clean_doi(ref) and clean_doi(ref) == r2.get("doi"))
+                    or (len(norm_title(ref)) >= 20 and norm_title(ref) == norm_title(r2.get("title")))):
+                target_idx = j
+                break
+        if target_idx is not None:
+            if uf.union(i, target_idx):
+                basis[(min(i, target_idx), max(i, target_idx))] = "input duplicate marker: " + ref
+            records[target_idx]["_explicit_canonical"] = True
+
+    # explicit link fields (raw extra fields survive normalisation under `extra`)
     for i, r in enumerate(records):
         for k in ("linked_report", "companion_of", "parent_trial", "parent_report", "study_id"):
-            v = r.get(k)
+            v = r.get(k) or (r.get("extra") or {}).get(k)
             if v:
                 target = norm_text(stringify_value(v))
                 for j, r2 in enumerate(records):
@@ -2261,6 +2314,7 @@ def load_inputs(input_dir: Path) -> Dict[str, Any]:
     task_rel = ""
     records_raw: List[Tuple[Dict[str, Any], str, Dict[str, Any]]] = []
     file_meta: List[Dict[str, Any]] = []
+    resources: List[Dict[str, Any]] = []
     array_notes: List[str] = []
     warnings: List[str] = []
     errors: List[str] = []
@@ -2277,7 +2331,24 @@ def load_inputs(input_dir: Path) -> Dict[str, Any]:
                                          "execution-template")):
             meta["parsed"] = True
             meta["kind"] = "resource"
-            meta["notes"].append("Resource-like companion file; excluded from candidate extraction.")
+            rtype = suffix.lstrip(".") or "text"
+            content: Any = None
+            if suffix == ".json":
+                obj, err = load_json_file(p)
+                if err:
+                    meta["notes"].append("resource JSON parse error: %s" % err)
+                else:
+                    content = obj
+                    rtype = "json"
+            elif suffix in {".md", ".txt"}:
+                text, err = read_text_file(p)
+                if err:
+                    meta["notes"].append(err)
+                content = (text or "")[:60000]
+                rtype = "text"
+            resources.append({"path": rel, "suffix": suffix, "kind": rtype, "bytes": meta["bytes"],
+                              "sha256": meta["sha256"], "content": content})
+            meta["notes"].append("Resource-like companion file; excluded from candidate extraction, exposed as a resource hint.")
             file_meta.append(meta)
             continue
         try:
@@ -2379,7 +2450,7 @@ def load_inputs(input_dir: Path) -> Dict[str, Any]:
     if pdfs:
         warnings.append("%d PDF file(s) were listed but not converted to candidate records by the deterministic parser: %s" % (len(pdfs), ", ".join(pdfs[:5])))
     return {
-        "docs": docs, "file_meta": file_meta, "task_md": task_md, "task_rel": task_rel,
+        "docs": docs, "file_meta": file_meta, "resources": resources, "task_md": task_md, "task_rel": task_rel,
         "records_raw": records_raw, "warnings": warnings, "errors": errors,
     }
 
@@ -2422,6 +2493,32 @@ def prepare_workspace(input_dir: Path, work_dir: Path, config: Optional[Dict[str
     scope = _extract_scope(case_obj or {})
     k, k_src = _extract_k(case_obj or {}, task_md)
     contract_raw, contract_src = _extract_contract_raw(case_obj or {})
+
+    # Organizer companion resources (interface-example / execution-contract) are
+    # never candidates, but they may carry the output contract or field hints.
+    resource_docs = loaded.get("resources", [])
+    resource_contract_raw = None
+    resource_contract_src = ""
+    resource_text = ""
+    for res in resource_docs:
+        content = res.get("content")
+        if isinstance(content, (dict, list)):
+            rraw, rpath = _extract_contract_raw(content)
+            if rraw is not None and resource_contract_raw is None:
+                resource_contract_raw = rraw
+                resource_contract_src = "%s#%s" % (res.get("path", ""), rpath)
+        elif isinstance(content, str):
+            resource_text += content + "\n"
+            for block in re.findall(r"```(?:json|jsonc)?\s*(.*?)```", content, re.S):
+                if "output_contract" not in block and "required_fields" not in block:
+                    continue
+                obj = json_loads_safe(block)
+                if isinstance(obj, dict) and isinstance(obj.get("output_contract"), (dict, list)):
+                    obj = obj["output_contract"]
+                rraw, _rp = _extract_contract_raw({"output_contract": obj}) if obj is not None else (None, "")
+                if rraw is not None and resource_contract_raw is None:
+                    resource_contract_raw = rraw
+                    resource_contract_src = "%s#json-block" % res.get("path", "")
 
     # Build records from the flat snapshot, sorted by (source file order, original order).
     records: List[Dict[str, Any]] = []
@@ -2480,11 +2577,28 @@ def prepare_workspace(input_dir: Path, work_dir: Path, config: Optional[Dict[str
 
     # contract summary (lazy import keeps modules acyclic)
     try:
-        from lit_output import extract_contract  # type: ignore
+        from lit_output import extract_contract, extract_contract_from_raw, _task_md_hints  # type: ignore
         contract_info = extract_contract(case_obj or {}, task_md)
+        if resource_contract_raw is not None and not contract_info.get("required_fields"):
+            contract_info = extract_contract_from_raw(resource_contract_raw, resource_contract_src,
+                                                      task_md + "\n" + resource_text)
+            contract_raw, contract_src = resource_contract_raw, resource_contract_src
+            warnings.append("No usable output_contract in case.json; adopted resource companion contract from %s." % resource_contract_src)
+        elif resource_text:
+            hints = set(contract_info.get("task_md_hints", [])) | set(_task_md_hints(resource_text))
+            contract_info["task_md_hints"] = sorted(hints)
     except Exception:
         contract_info = {"present": contract_raw is not None, "required_fields": [], "optional_fields": [],
                          "status_enum": [], "file_hints": {}, "contract_path": contract_src, "raw": contract_raw}
+    resource_contract_fields = []
+    if resource_contract_raw is not None:
+        try:
+            if resource_contract_src:
+                # fields already reflected above when adopted; otherwise report the example's field names
+                _rtmp = extract_contract_from_raw(resource_contract_raw, resource_contract_src, "")
+                resource_contract_fields = _rtmp.get("required_fields", [])
+        except Exception:
+            resource_contract_fields = []
     contract_summary = {
         "present": bool(contract_info.get("present")),
         "required_fields": contract_info.get("required_fields", []),
@@ -2494,6 +2608,8 @@ def prepare_workspace(input_dir: Path, work_dir: Path, config: Optional[Dict[str
         "task_md_hints": contract_info.get("task_md_hints", []),
         "contract_path": contract_info.get("contract_path", contract_src),
         "kind": contract_info.get("kind", ""),
+        "resource_required_fields": resource_contract_fields,
+        "resource_paths": [r.get("path") for r in resource_docs],
     }
 
     counts = {
@@ -2531,6 +2647,17 @@ def prepare_workspace(input_dir: Path, work_dir: Path, config: Optional[Dict[str
                              if str(k).lower() in reference_keys})
     if reference_like:
         warnings.append("Reference-like input field(s) detected and NOT used as evidence: " + ", ".join(reference_like))
+    resources_summary = []
+    for res in resource_docs:
+        content = res.get("content")
+        if isinstance(content, str):
+            preview = content[:1800]
+        elif content is not None:
+            preview = json.dumps(content, ensure_ascii=False)[:1800]
+        else:
+            preview = ""
+        resources_summary.append({"path": res.get("path"), "kind": res.get("kind"),
+                                  "bytes": res.get("bytes"), "preview": preview})
     shape = {
         "schema": "siftrank-shape/1",
         "case_file": case_rel,
@@ -2547,6 +2674,7 @@ def prepare_workspace(input_dir: Path, work_dir: Path, config: Optional[Dict[str
         "contract_summary": contract_summary,
         "reference_like_fields_ignored": reference_like,
         "resource_like_files_ignored": [m["path"] for m in file_meta if m.get("kind") == "resource"],
+        "resources": resources_summary,
         "notes": [
             "Candidate arrays are discovered by record-shape heuristics (title/abstract or id+metadata), not by fixed field names.",
             "Unrecognised top-level keys are listed, not silently discarded; the agent should inspect case.json/task.md for their meaning.",
@@ -2595,6 +2723,7 @@ def prepare_workspace(input_dir: Path, work_dir: Path, config: Optional[Dict[str
         "errors": sorted(set(errors)),
         "counts": counts,
         "shape": shape,
+        "resources": resources_summary,
         "batch_size": int(config.get("batch_size", 6)),
         "batches": [],
         "config": config,
@@ -2667,6 +2796,19 @@ def format_packet(intake: Dict[str, Any], config: Optional[Dict[str, Any]] = Non
     hints = intake.get("contract_summary", {}).get("task_md_hints", [])
     if hints:
         L.append("- task.md output-field hints (read the original task.md; these are NOT auto-required): %s" % ", ".join("`%s`" % h for h in hints[:30]))
+    res_hints = intake.get("contract_summary", {}).get("resource_required_fields", [])
+    if res_hints:
+        L.append("- resource companion contract fields (from interface-example/execution-contract, not auto-required): %s" % ", ".join("`%s`" % h for h in res_hints[:30]))
+    if intake.get("resources"):
+        L.append("")
+        L.append("## Resource companions (documentation, NOT candidate records)")
+        L.append("")
+        for res in intake["resources"]:
+            L.append("### `%s` (%s, %s bytes)" % (res.get("path"), res.get("kind"), res.get("bytes")))
+            L.append("```text")
+            L.append((res.get("preview") or "")[:1200])
+            L.append("```")
+            L.append("")
     L.append("")
     L.append("## Research question")
     L.append("")
@@ -3452,6 +3594,21 @@ def verify_quote(rec: Dict[str, Any], quote: str, field_hint: str = "") -> Dict[
         idx = text.lower().find(ql)
         if idx >= 0:
             return {"verified": True, "reason": "exact_substring", "field": name, "start": idx, "end": idx + len(q)}
+    # Typographic-only normalisation (curly quotes, dashes, ligatures, extra
+    # punctuation/spacing).  The words/numbers must still match; this is not fuzzy
+    # editing and no paraphrase is accepted.
+    def _loose(s: str) -> str:
+        s = unicodedata.normalize("NFKC", s or "").lower()
+        for a, b in (("–", "-"), ("—", "-"), ("−", "-"), ("’", "'"), ("‘", "'"), ("“", '"'), ("”", '"')):
+            s = s.replace(a, b)
+        s = re.sub(r"[^0-9a-z\u3400-\u4dbf\u4e00-\u9fff]+", " ", s)
+        return re.sub(r"\s+", " ", s).strip()
+    lq = _loose(q)
+    if lq:
+        for name, text in fields:
+            if lq in _loose(text):
+                return {"verified": True, "reason": "punctuation_normalized_match", "field": name,
+                        "start": None, "end": None}
     # fall back: maybe the field hint named an extra key
     for k, v in (rec.get("extra") or {}).items():
         if hint and hint in str(k).lower() and isinstance(v, str):
@@ -3520,7 +3677,12 @@ def score_record(rec: Dict[str, Any], criteria: List[Dict[str, Any]], weights: D
         for c in req:
             h = hits.get(c["id"])
             if h and h.get("verdict") == "yes":
-                cov += 1.0 if h.get("verified_quote") else 0.65
+                if h.get("verified_quote"):
+                    cov += 1.0
+                elif h.get("general_quote_supports"):
+                    cov += 0.8
+                else:
+                    cov += 0.65
         cov = cov / max(1, len(req))
     else:
         cov = 1.0 if rec.get("label") == "keep" else (0.5 if rec.get("label") == "maybe" else 0.0)
@@ -3707,6 +3869,8 @@ def derive_record_decision(rec: Dict[str, Any], criteria: List[Dict[str, Any]], 
         })
     verified_ev = [e for e in evidence if e["verified"]]
     unverified_ev = [e for e in evidence if not e["verified"]]
+    substantive_verified_all = [e for e in verified_ev if e["verified_field"] in {"abstract", "body"}]
+    global_substantive = bool(substantive_verified_all)
 
     # criteria hits
     hits: List[Dict[str, Any]] = []
@@ -3723,8 +3887,10 @@ def derive_record_decision(rec: Dict[str, Any], criteria: List[Dict[str, Any]], 
             "quotes": [{"quote": e["quote"], "verified": e["verified"], "field": e["verified_field"],
                         "start": e["start"], "end": e["end"], "reason": e["verify_reason"]} for e in qev],
             "verified_quote": bool(vq),
+            "quote_failed": bool(qev) and not bool(vq),
             "quote": vq[0]["quote"] if vq else (qev[0]["quote"] if qev else ""),
             "field": vq[0]["verified_field"] if vq else "",
+            "general_quote_supports": global_substantive,
         })
 
     label = judgment.get("label") or ""
@@ -3839,9 +4005,16 @@ def derive_record_decision(rec: Dict[str, Any], criteria: List[Dict[str, Any]], 
         v = verdicts.get(c["id"], "unknown")
         h = next((h for h in hits if h["id"] == c["id"]), None)
         verified = bool(h and h.get("verified_quote"))
+        quote_failed = bool(h and h.get("quote_failed"))
         req_status.append({"id": c["id"], "facet": c["facet"], "verdict": v, "verified": verified,
-                           "pass": v == "yes" and verified})
+                           "quote_failed": quote_failed,
+                           "quote_basis": "criterion_quote" if verified else ("general_abstract_quote" if global_substantive and not quote_failed else "none"),
+                           "pass": v == "yes" and (verified or (global_substantive and not quote_failed))})
     req_fail = [x for x in req_status if not x["pass"]]
+    general_quote_only_criteria = [x["id"] for x in req_status
+                                   if x["verdict"] == "yes" and not x["verified"] and not x["quote_failed"] and global_substantive]
+    if general_quote_only_criteria:
+        flags.append("general_quote_only:" + ",".join(general_quote_only_criteria))
     soft_unknown = [] if holistic else [c["id"] for c in inc if not c.get("required") and verdicts.get(c["id"], "unknown") == "unknown"]
     if soft_unknown:
         flags.append("soft_criteria_unknown")
@@ -3924,6 +4097,21 @@ def derive_record_decision(rec: Dict[str, Any], criteria: List[Dict[str, Any]], 
         background_keep = (review_background and label == "keep" and bool(rec.get("abstract"))
                            and has_substantive and eff_strength in {"moderate", "strong"}
                            and confidence_val >= 0.5)
+        req_quote_failed = any(x.get("quote_failed") for x in req_status)
+        required_time_fail = [x for x in req_fail if x["facet"] == "time"]
+        soft_req_gaps = [x for x in req_fail if x["facet"] != "time" and not x.get("quote_failed")]
+        # Narrow agent-keep override: the agent explicitly labels keep with a verified
+        # substantive quote, moderate+ evidence, confidence>=0.5, no contradicted
+        # required criterion and all explicit time gates satisfied.  Missing non-time
+        # verdicts are disclosed and capped at B/C (never A_core).  A failed quote or a
+        # missing/contradicted time gate is never softened.
+        keep_gap_override = (not holistic and label == "keep"
+                             and relevance_eff in {"direct", "indirect", "background"}
+                             and bool(rec.get("abstract") or rec.get("fulltext"))
+                             and has_substantive and eff_strength in {"moderate", "strong"}
+                             and confidence_val >= 0.5 and not req_quote_failed
+                             and not required_time_fail and bool(soft_req_gaps)
+                             and not hard_mismatch and not ex_yes_verified and not non_research)
         if label == "exclude":
             if verified_any:
                 exclude_now("AGENT_EXCLUDE", "Agent labelled exclude with verified supporting evidence.")
@@ -3963,6 +4151,14 @@ def derive_record_decision(rec: Dict[str, Any], criteria: List[Dict[str, Any]], 
                 relevance_eff = "background"
             reason_codes.append("REVIEW_BACKGROUND")
             basis_bits.append("Review under a primary-study question is retained as background (verified abstract/body quote; primary-study design criterion does not gate background).")
+        elif keep_gap_override:
+            decision = "keep"
+            tier = "B_method" if relevance_eff in {"direct", "indirect"} else "C_background"
+            reason_codes.append("REQUIRED_GAPS_SOFTENED")
+            flags.append("required_gaps_softened:" + ",".join(x["id"] for x in soft_req_gaps))
+            basis_bits.append("Agent labelled keep with a verified substantive quote and no contradiction/time-gate failure; "
+                              "missing non-time required verdict(s) softened and capped at %s: %s." % (
+                                  tier, ", ".join(x["id"] for x in soft_req_gaps)))
         else:
             # 3) determine if keep is allowed
             label_eff = label
@@ -4078,6 +4274,7 @@ def derive_record_decision(rec: Dict[str, Any], criteria: List[Dict[str, Any]], 
         "decision_basis": "; ".join(basis_bits) if basis_bits else "No decisive rule hit; pending.",
         "requirement_status": [] if holistic else req_status,
         "required_not_verified": [] if holistic else [x["id"] for x in req_fail],
+        "general_quote_only_criteria": general_quote_only_criteria,
         "soft_unknown": soft_unknown,
         "opinion_conflict": op_conflict,
         "conflict_adjudication": adjudication,

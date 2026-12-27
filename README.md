@@ -1,6 +1,6 @@
 # SiftRank — Evidence-Grounded Literature Screening & Explainable Ranking
 
-**Skill name:** `literature-screening-ranking` · **Version:** 1.0.0 · **Status:** usable
+**Skill name:** `literature-screening-ranking` · **Version:** 1.1.0 · **Status:** usable
 
 SiftRank turns a **finite candidate literature snapshot** into an auditable shortlist:
 every input record gets a keep / maybe / exclude decision (or is merged as a
@@ -70,7 +70,7 @@ examples/example_bundle.json 6 synthetic cases (18-record main + empty + ties + 
 examples/README.md           example notes / commands
 ```
 
-18 text files, ~0.55 MB total, no binaries/symlinks, no `.jsonl` in the package. Python
+18 text files, ~0.56 MB total, no binaries/symlinks, no `.jsonl` in the package. Python
 3.9+ standard library only; no network, no model calls, no third-party packages.
 
 ## Quick start (runtime)
@@ -138,6 +138,9 @@ which creates its own temp dirs and does not shell out.)
   singleton bibliographic record under `materials`; criteria under
   inclusion/exclusion/criteria/PICO/timeframe; k under
   `k`/`top_k`/…; contract under `output_contract` (dict/list/JSON Schema/nested/string).
+  Key names are accepted in `snake_case`, `camelCase` and common Chinese aliases
+  (`paperTitle`, `abstractText`, `publicationYear`, `inclusionCriteria`, `outputContract`,
+  `requiredFields`, `rankedCandidates`, `topK`, …).
 - Material files in `/input`: JSON/JSONL, CSV/TSV, RIS, BibTeX, Markdown/TXT tables.
 - Supplied body/full-text fields (`fulltext`/`full_text`/`body`/`content`/`text`/
   `markdown`/`pdf_text`) are kept as `fulltext`, usable as `field=body` evidence, and
@@ -191,9 +194,12 @@ unresolved contract fields; limits are listed. `empty` = valid zero-candidate sn
 - **Judgement card:** per-criterion `yes/no/unknown` + contiguous verbatim quote;
   label/relevance/study_type/evidence_strength/confidence/reason; optional flags,
   duplicate/companion relation. Holistic card (label + evidence) supported.
-- **Evidence:** exact substring after whitespace/case normalisation; ellipsis/non-
-  contiguous rejected; no fuzzy repair; evidence strength capped by verified quotes;
-  keep needs a verified abstract/body quote; unverified required verdict fails the gate.
+- **Evidence:** exact substring after whitespace/case normalisation, then a typographic-
+  only fallback (curly quotes/dashes/ligatures/punctuation); ellipsis/non-contiguous
+  rejected; no paraphrase; evidence strength capped by verified quotes; keep needs a
+  verified abstract/body quote. A required `yes` may be supported by a general verified
+  abstract/body quote elsewhere (`general_quote_only_criteria`, lower score); a claimed
+  quote that fails verification still fails that criterion and gates to pending.
 - **Decisions:** rule exclusion (E criterion verified yes, required hard-facet no with
   verified quote, or verified non-research type) → exclude; strong evidence + confidence
   resolves an opinion conflict, otherwise pending; review-as-background; keep only if
@@ -207,7 +213,9 @@ unresolved contract fields; limits are listed. `empty` = valid zero-candidate sn
 - **Dedupe:** exact identifiers; identical titles with author/abstract/year support;
   near-identical titles with author overlap and year difference ≤2 (or missing year);
   preprint↔published; trial-registration/companion links (linked study unit,
-  not merged). Conservative → ambiguous pairs go to `review_links`/`links.json`.
+  not merged); explicit input duplicate markers (`duplicate_of`/`is_duplicate`) and
+  extra companion fields are honoured. Conservative → ambiguous pairs go to
+  `review_links`/`links.json`.
   `links.json` can confirm duplicate/version/companion or veto a 2-member auto merge
   with `different`. Counts conserve input rows.
 - **Conflicts:** both opinions preserved; evidence-based adjudication only with
@@ -216,7 +224,10 @@ unresolved contract fields; limits are listed. `empty` = valid zero-candidate sn
   alias/heuristic binding, type coercion, status enum mapping, file hints, overrides;
   ordinary nested Schema constraints validated (type/required/properties/items/enum),
   unsupported ones flagged unresolved; canonical values preserved under
-  `canonical_values` when a contract coerces a name's type.
+  `canonical_values` when a contract coerces a name's type; broad alias/semantic
+  fallbacks for likely organizer names; `interface-example`/`execution-contract`
+  companions are read as contract/field hints (and an example contract is adopted when
+  case.json has none) without being screened.
 - **Self-check:** coverage, metadata preservation, count identities, duplicate handling,
   rank/k/ties, quote substrings **verified against the input records**, abstract/body
   preservation, keep/exclude evidence, status honesty, contract fields/types/enums/
@@ -248,7 +259,8 @@ practice. Full references with URLs are in `references/method.md` §12.
 
 ## Maintenance
 
-- Version: `1.0.0` (first complete SiftRank release).
+- Version: `1.1.0` (contract-robustness and evidence-fallback hardening after the
+  first scored submission; v1.0.0 scored 65.0/100, rank 50 at the time of scoring).
 - `CHANGELOG.md` records changes; weights/batch size in `assets/config.json`; thresholds
   are constants in `scripts/lit_screen.py` (`dedupe_analysis`, `derive_record_decision`)
   and documented in `references/method.md`.

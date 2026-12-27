@@ -1,6 +1,6 @@
 # Changelog — SiftRank
 
-## 1.0.0 — 2026-12-27
+## 1.0.0 — 2026-12-27 (submitted as attempt 184904; scored 65.0)
 
 First complete release of the SiftRank Skill (`literature-screening-ranking`).
 
@@ -73,7 +73,9 @@ First complete release of the SiftRank Skill (`literature-screening-ranking`).
   sensitivity illustration, not an accuracy estimate. No P@k/recall@k/nDCG is reported
   without a complete gold set.
 
-### Post-review hardening (independent codex read-only review)
+## 1.1.0 — 2026-12-27
+
+### Post-review hardening (independent codex read-only review, before resubmission)
 
 - Candidate discovery no longer mines annotation standards, criteria/PICO,
   gold/expected/answer/whiteboard subtrees or `interface-example`/`execution-contract`
@@ -104,6 +106,49 @@ First complete release of the SiftRank Skill (`literature-screening-ranking`).
 - Near-identical title auto-merge now requires author overlap and year difference ≤2
   (or a missing year); same-author titles further apart become a review link, not a
   merge.
+
+### Additional v1.1 improvements (post-score, targeted at actual-run quality)
+
+- **General substantive-quote fallback for required criteria**: a required inclusion
+  criterion with verdict `yes` can pass when the record has at least one verified
+  abstract/body quote, even if the quote is attached to another criterion or supplied
+  as general evidence. The per-criterion quote gap is disclosed via
+  `general_quote_only_criteria` / `general_quote_supports`; `criteria_coverage` scores
+  it below a fully criterion-anchored record.
+- **Wrong-quote strictness retained**: if a required criterion supplies a claimed quote
+  that fails verbatim verification, the record is still downgraded to pending (the
+  leniency applies only to *missing* per-criterion quotes, not to false quotes).
+- **Typographic quote normalisation**: curly quotes/dashes/ligatures/punctuation and
+  spacing are normalised only as a fallback after the exact contiguous-substring check;
+  word/number agreement is still required and no paraphrase is accepted.
+- **Resource companions are read as hints, not candidates**: `interface-example` /
+  `execution-contract` files are neither screened nor ignored; their text/JSON previews
+  appear in the packet, contract fields in an `interface-example` are adopted when
+  `case.json` lacks a usable contract, and field hints are merged into the report.
+- **Expanded contract aliases + semantic fallbacks** for likely organizer names:
+  `all_records_screened`, `exclusion_log`, `retained_records`, `pending_papers`,
+  `duplicate_versions`, `query_summary`, `top_k_papers`, `ranking_method`,
+  `total_records`, `evidence_quotes`, etc.; count-like fields asked as numbers map to
+  the correct counter (`kept_count` → counts.keep, etc.); inclusion/exclusion criteria
+  map to the correct side rather than a flat list; query fields adapt to string/object/
+  array sensibly.
+- **Explicit input duplicate markers**: `duplicate_of`/`duplicate_export_of`/`version_of`/
+  `canonical_id`/`merged_into` and `is_duplicate`/`duplicate_export` fields are used as
+  conservative duplicate evidence and mark the referenced record as explicitly
+  canonical; `linked_report`/`companion_of`/`trial_id` extra fields are now read (not
+  lost under `extra`).
+- **Narrow keep-gap softening**: an explicit agent `keep` with a verified substantive
+  abstract/body quote, moderate+ evidence, confidence ≥0.5, no contradicted required
+  criterion and all explicit time gates satisfied may keep despite missing non-time
+  required verdicts; it is disclosed as `REQUIRED_GAPS_SOFTENED` and capped at
+  `B_method`/`C_background` (never `A_core`). Failed quotes and time-gate failures are
+  never softened.
+- **camelCase/kebab-case interfaces**: record and contract keys are normalised across
+  `snake_case`, `camelCase` and `kebab-case` (`paperTitle`, `abstractText`,
+  `publicationYear`, `inclusionCriteria`, `outputContract`, `requiredFields`,
+  `statusEnum`, `rankedCandidates`, `topK`, `caseId`, `reportFile`, …).
+- Documentation, examples and version strings updated to 1.1.0; 18 text files retained
+  (the bundle remains within the 50-entry limit).
 
 ### Known limitations
 

@@ -46,10 +46,22 @@ that value mapped into the contract's enum when one is present.
 - a prose string: backticked/quoted name-like tokens are extracted only as hints; do not
   rely on this for a complex prose contract — read `task.md` and use overrides.
 
+Contract field/container names are normalised across `snake_case`, `camelCase` and
+`kebab-case` (`outputContract`, `requiredFields`, `rankedCandidates`, `topK`, `caseId`,
+`statusEnum`, `reportFile`, … are accepted and mapped like their snake_case forms).
+
 `task.md` is scanned for JSON examples containing `output_contract`/`required_fields`
 and for field names on lines mentioning `result.json`/`output_contract`; these become
 `contract.task_md_hints` / `contract_report.task_md_hints` and are shown in
 `packet.md`. They are **not** auto-required; you decide whether they are real fields.
+
+Organizer companion files named `interface-example` / `execution-contract` are read as
+resources, never as candidate records. Their previews appear in `packet.md`; an
+`output_contract` found inside a JSON `interface-example` is adopted when `case.json`
+has no usable contract, and otherwise its fields are reported as non-binding
+`resource_required_fields`. JSON code blocks in an `execution-contract` are scanned for
+the same hints. This lets a runtime-provided interface example inform contract shape
+without silently screening its illustrative candidates.
 
 ## 3. Mapping order per field
 
