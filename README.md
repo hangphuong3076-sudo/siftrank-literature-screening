@@ -70,7 +70,7 @@ examples/example_bundle.json 6 synthetic cases (18-record main + empty + ties + 
 examples/README.md           example notes / commands
 ```
 
-18 text files, ~0.51 MB total, no binaries/symlinks, no `.jsonl` in the package. Python
+18 text files, ~0.55 MB total, no binaries/symlinks, no `.jsonl` in the package. Python
 3.9+ standard library only; no network, no model calls, no third-party packages.
 
 ## Quick start (runtime)
@@ -127,16 +127,24 @@ which creates its own temp dirs and does not shell out.)
 | `show [--batch N] [--records R1,R2] [--full]` | print one batch of records with metadata, abstract, flags, opinions and a fill-in JSON skeleton (no `--batch` = first batch not fully judged) |
 | `status` | show how many candidates already have cards, missing rids, judgement files |
 | `assemble` | verify cards/quotes; compute tiers/scores/ranks/tie groups/stability/counts/conflicts/review queue; bind contract; write **work** proposals and preview audit (never final `result.json`) |
-| `commit [--force]` | write reviewed `result.json` + report/review/evidence/contract_report/audit to `/app/output`; protects an existing result unless `--force` |
+| `commit [--force]` | write reviewed `result.json` + report/review/evidence/contract_report/audit to `/app/output`; protects an existing result unless `--force` (a refused overwrite keeps the complete proposal in `result.proposed.json` + `proposed/`, leaving old result and companions untouched) |
 | `check [--json]` | independent re-check of committed `result.json` against input/contract/evidence; exit 0 pass, 1 errors |
 
 ## Input formats
 
 - JSON `case.json` (or any case-like JSON): candidates may be a list, keyed map, or
   nested under `search.queries[].results[]`, `candidates`, `records`, `papers`, `hits`,
-  `works`, etc.; criteria under inclusion/exclusion/criteria/PICO/timeframe; k under
+  `works`, etc., including a single paper object under an explicit candidate key and a
+  singleton bibliographic record under `materials`; criteria under
+  inclusion/exclusion/criteria/PICO/timeframe; k under
   `k`/`top_k`/…; contract under `output_contract` (dict/list/JSON Schema/nested/string).
 - Material files in `/input`: JSON/JSONL, CSV/TSV, RIS, BibTeX, Markdown/TXT tables.
+- Supplied body/full-text fields (`fulltext`/`full_text`/`body`/`content`/`text`/
+  `markdown`/`pdf_text`) are kept as `fulltext`, usable as `field=body` evidence, and
+  copied into result candidates so the independent check can re-verify them.
+- `annotation_standard`/criteria/PICO/gold/expected/answer/whiteboard subtrees are never
+  mined for candidates; files named `interface-example`/`execution-contract` are treated
+  as organizer companions and listed in `shape_report.json`, not screened.
 - PDFs are inventoried but **not OCR-parsed** by the deterministic parser; if they are
   the only candidate source the result is `partial` with an explicit reason. Use the
   runtime's PDF text tool for PDF-only inputs; do not claim completeness.
@@ -196,8 +204,9 @@ unresolved contract fields; limits are listed. `empty` = valid zero-candidate sn
   criteria .28, relevance .17, evidence .16, design .12, time .08, metadata .06,
   confidence .07, verification .06), then year↓, normalized title↑, rid↑. Ties grouped;
   boundary tie disclosed; k from case/task else 10; shortfall reported.
-- **Dedupe:** exact identifiers; identical/near-identical titles with author/year
-  support; preprint↔published; trial-registration/companion links (linked study unit,
+- **Dedupe:** exact identifiers; identical titles with author/abstract/year support;
+  near-identical titles with author overlap and year difference ≤2 (or missing year);
+  preprint↔published; trial-registration/companion links (linked study unit,
   not merged). Conservative → ambiguous pairs go to `review_links`/`links.json`.
   `links.json` can confirm duplicate/version/companion or veto a 2-member auto merge
   with `different`. Counts conserve input rows.
@@ -205,10 +214,13 @@ unresolved contract fields; limits are listed. `empty` = valid zero-candidate sn
   moderate/strong verified evidence + confidence ≥0.65; otherwise escalated pending.
 - **Contract:** recursive field discovery (dict/list/JSON Schema/nested/JSON string),
   alias/heuristic binding, type coercion, status enum mapping, file hints, overrides;
-  unresolved fields flagged and status partial until fixed.
+  ordinary nested Schema constraints validated (type/required/properties/items/enum),
+  unsupported ones flagged unresolved; canonical values preserved under
+  `canonical_values` when a contract coerces a name's type.
 - **Self-check:** coverage, metadata preservation, count identities, duplicate handling,
-  rank/k/ties, quote substrings, keep/exclude evidence, status honesty, contract
-  fields/types/enums/files; independent of generator.
+  rank/k/ties, quote substrings **verified against the input records**, abstract/body
+  preservation, keep/exclude evidence, status honesty, contract fields/types/enums/
+  nested Schema/files; independent of generator.
 - **Stability:** 8 deterministic weight perturbations; reports top-k/top-1 retention;
   never changes tiers or deletes evidence.
 

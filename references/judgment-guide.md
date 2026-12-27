@@ -101,7 +101,10 @@ verified abstract/body quote and at least moderate evidence, not a quote per cri
 It is accepted, but per-criterion mode is preferred because it produces `criteria_hits`
 that a reviewer can recompute. Never mix an incomplete `verdicts` map with a keep label —
 missing required verdicts count as `unknown` and gate the record to pending; use
-holistic mode (no `verdicts`) in that situation instead.
+holistic mode (no `verdicts`) in that situation instead. Holistic mode still enforces
+explicit year windows from required time criteria: a year outside the window is excluded
+(`TIME_WINDOW_MISMATCH`), a missing year is pending (`MISSING_YEAR_FOR_TIME_WINDOW`),
+and a non-range time wording is pending unless you use per-criterion verdicts.
 
 ## 5. Boundary cases (the ones the task names)
 

@@ -121,8 +121,10 @@ Holistic decisions are checked against the same evidence rules (a keep needs a v
 abstract/body quote and at least moderate evidence; a pending record is fine). Do **not**
 write a partial `verdicts` map plus a keep label: missing required verdicts count as
 unknown and will gate the record to pending — if you cannot supply all required
-verdicts/quotes, use holistic mode instead. Prefer per-criterion mode when you can: it
-is the most auditable path and costs little extra.
+verdicts/quotes, use holistic mode instead. Holistic mode still applies explicit date
+windows deterministically: an out-of-window year is excluded and a missing year is
+pending; a non-range time criterion can only be resolved in per-criterion mode. Prefer
+per-criterion mode when you can: it is the most auditable path and costs little extra.
 
 **Judgement rules (apply from first principles):**
 
@@ -217,8 +219,9 @@ python3 /skills/weekly-skill/scripts/screen.py check
 - `commit` writes `/app/output/result.json` plus `report.md`, `review.csv`,
   `evidence.json`, `contract_report.json`, `audit.json` (and any contract-named report
   file such as `screening-report.md`). It **refuses to overwrite an existing
-  `result.json`** unless you pass `--force`; it writes the new proposal to
-  `result.proposed.json` and tells you.
+  `result.json`** unless you pass `--force`; in that case the new proposal is kept
+  together as `result.proposed.json` + `proposed/` (plus `PROPOSAL_NOTE.txt`) and the
+  old `result.json` and its companion files are left untouched.
 - After fixing judgements/overrides, run `assemble` then `commit --force` (only when
   you have reviewed the proposal; this intentionally replaces the previous result).
 - `check` re-reads the committed result and input and re-verifies: case_id, every
@@ -278,7 +281,13 @@ estimate accuracy without complete gold labels. No precision@k/recall@k/nDCG is 
 without gold. PDF-only candidate sets are not OCR-parsed by the deterministic parser —
 if PDFs are the only candidate source, extract text with the provided PDF text tool and
 do not pretend the snapshot is complete. Duplicate merging is conservative; ambiguous
-pairs go to review instead of being merged.
+pairs go to review instead of being merged. `interface-example`/`execution-contract`
+companion files and standard/gold/reference-answer subtrees are excluded from candidate
+discovery (reported in `shape_report.json`). The contract binder validates ordinary
+nested JSON-Schema type/required/properties/items/enum constraints; unsupported
+structures (oneOf/anyOf/allOf/$ref/pattern) are flagged unresolved rather than claimed
+satisfied. `check` verifies evidence quotes against the **input**, not against
+result-side text, and compares abstract/body text to the input.
 
 ## References and self-test
 

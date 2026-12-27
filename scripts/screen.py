@@ -134,8 +134,8 @@ def cmd_commit(args: argparse.Namespace) -> int:
         if (out / name).exists():
             print("artifact: %s" % (out / name))
     if not bundle.get("wrote_result", False):
-        print("NOTE: %s already existed and was NOT overwritten. Latest proposal: %s" % (
-            out / "result.json", out / "result.proposed.json"))
+        print("NOTE: %s already existed and was NOT overwritten. New proposal bundle: %s + %s" % (
+            out / "result.json", out / "result.proposed.json", out / "proposed"))
         print("Review it; re-run `commit --force` only if you intend to replace the existing result.json.")
     checks = bundle.get("checks", {})
     if checks.get("error_count", 0) > 0:

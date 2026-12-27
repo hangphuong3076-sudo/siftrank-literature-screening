@@ -73,6 +73,38 @@ First complete release of the SiftRank Skill (`literature-screening-ranking`).
   sensitivity illustration, not an accuracy estimate. No P@k/recall@k/nDCG is reported
   without a complete gold set.
 
+### Post-review hardening (independent codex read-only review)
+
+- Candidate discovery no longer mines annotation standards, criteria/PICO,
+  gold/expected/answer/whiteboard subtrees or `interface-example`/`execution-contract`
+  companion files; a single paper object under an explicit candidate key and a singleton
+  bibliographic record under `materials` are recognised; material file descriptors are
+  not mistaken for papers.
+- Contract adaptation: canonical originals are retained in `canonical_values` when a
+  contract coerces a name's type (`counts: integer`, `candidates: object`,
+  `summary: object`, `top_k: number`); reporting and checks use the canonical overlay;
+  a contract-adapted summary object is not overwritten; ordinary nested JSON-Schema
+  constraints (`type`/`required`/`properties`/`items`/`enum`) are validated and missing
+  nested fields are flagged unresolved + partial + `check` failure; unsupported schema
+  keywords are flagged rather than claimed satisfied; top-level list-of-field-spec
+  contracts are supported; compact rows expose `paper_id`/`record_id`/`candidate_id`.
+- `commit` without `--force` keeps the complete new proposal in `result.proposed.json`
+  + `proposed/` and leaves an existing result **and its report/evidence/audit**
+  untouched.
+- `check` now verifies every claimed quote and criteria-hit quote against the **input**
+  records (not editable result-side text) and requires abstract/body text preservation;
+  tampered result-side abstracts/quotes fail.
+- Supplied body/full-text (`fulltext`/`full_text`/`body`/`content`/`text`/`markdown`/
+  `pdf_text`) is preserved explicitly, available as `field=body` evidence, carried into
+  candidates for re-verification, and can satisfy the keep gate when no abstract exists.
+- Holistic mode no longer bypasses explicit year windows: an out-of-window year is
+  excluded with a verified year quote, a missing year is pending, and a non-range time
+  criterion is pending unless per-criterion verdicts are supplied. Keep/background 0.50
+  and conflict 0.65 confidence thresholds remain.
+- Near-identical title auto-merge now requires author overlap and year difference ≤2
+  (or a missing year); same-author titles further apart become a review link, not a
+  merge.
+
 ### Known limitations
 
 - PDF-only candidate sets are not parsed by the deterministic intake.

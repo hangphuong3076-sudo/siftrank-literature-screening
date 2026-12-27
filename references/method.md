@@ -46,6 +46,19 @@ queries, query id, trial-registration ids and a conservative `kind`
 preserved in `id`; the deterministic working id is `rid` (`R001`…). Unknown scalar
 fields are kept under `extra`; nothing is filled from memory.
 
+Annotation standards, criteria/PICO, gold/expected/answer/whiteboard subtrees and
+organizer companion files named `interface-example` / `execution-contract` are never
+mined for candidates (the ignored resources are listed in `shape_report.json`). A
+single paper object under an explicit candidate key and a singleton bibliographic record
+under `materials` are also recognised; a material file descriptor without
+abstract/DOI/year+authors is not treated as a paper.
+
+Supplied body/full-text fields (`fulltext`, `full_text`, `body`, `content`, `text`,
+`markdown`, `pdf_text`) are preserved as `fulltext` (up to 30,000 chars) and are
+available for evidence verification as `field=body`; they are carried into result
+candidates so `check` can re-verify. A short body quote can satisfy the keep gate when
+no abstract is present.
+
 PDF files are listed but not OCR-parsed by the deterministic parser. If the only
 candidate source is PDF, the result is `partial` with an explicit reason, not a
 fabricated empty/complete result. (The runtime's PDF text tool can be used by the
@@ -111,8 +124,8 @@ The agent may lower a strength, not raise it above the verified cap. This preven
    abstract/body quote, moderate+ evidence and confidence ≥0.5 is kept at
    `C_background`, even though it fails the primary-design gate. Under a synthesis
    question it is not treated as background and can be `A_core`.
-6. **Keep**: all required inclusion criteria verified, abstract present, verified
-   abstract/body quote, effective strength ≥ moderate, confidence ≥ 0.5, relevance not
+6. **Keep**: all required inclusion criteria verified, abstract or supplied body text
+   present, verified abstract/body quote, effective strength ≥ moderate, confidence ≥ 0.5, relevance not
    unknown/irrelevant. Tier is:
    - `A_core`: direct, primary/preprint (or review under a synthesis question), not a
      protocol; protocol → `B_method`.
@@ -123,6 +136,12 @@ The agent may lower a strength, not raise it above the verified cap. This preven
    `duplicate_of` pointing to the canonical record; their own judgement is preferred as
    the canonical donor only if the canonical has none. Every input row remains; groups
    never lose members.
+
+**Holistic cards** (no per-criterion verdicts) use `label`/`relevance`/`evidence`/
+`confidence` directly, with the same verified abstract/body and confidence rules. They do
+not bypass explicit time windows: a required range from a time criterion is checked
+against `year` (out-of-window → excluded with a verified year quote; missing year →
+pending; a non-range time wording → pending, requiring per-criterion verdicts).
 
 Tier priority is `A_core > B_method > C_background > E_pending`; excluded (`D`) and
 duplicates (`V`) are not ranked. `counts.unique_studies` counts distinct study units
@@ -178,7 +197,9 @@ Union-find over the deterministic working ids; only high-confidence evidence mer
   shared patent family → `patent_family`;
 - identical normalised title (≥20 chars) with overlapping first-author surname or
   abstract similarity ≥0.6 (or both author-less and year-close) → duplicate;
-- near-identical title (≥0.92, ≥25 chars) **with author overlap** → duplicate;
+- near-identical title (≥0.92, ≥25 chars) **with author overlap and year difference ≤2
+  (or a missing year)** → duplicate; same-author titles further apart become a review
+  link, not an auto-merge;
 - preprint ↔ published with title similarity ≥0.86, author overlap, year difference ≤2
   → `preprint_version`;
 - shared trial registration (NCT/ISRCTN/ACTRN/ChiCTR/EUDRACT/jRCT/…), explicit
@@ -235,6 +256,19 @@ is recorded in `contract_report.json` with source/quality, and unknown fields ar
 owns the final decision about contract shape; `contract_overrides.json` is the
 non-destructive way to supply content, and direct edits to `result.json` are allowed as
 long as the canonical fields remain for `check`.
+
+The binder validates ordinary nested JSON-Schema constraints (type/required/properties/
+items/enum recursively) and lists unsupported structures (`oneOf`/`anyOf`/`allOf`/`$ref`/
+`pattern`) as unresolved instead of silently claiming satisfaction. When a contract
+coerces a canonical name to a different type (e.g. `counts: integer`, `candidates:
+object`, `summary: object`, `top_k: number`), the original canonical value is preserved
+under `canonical_values` for internal rendering and for `check`; the contract-facing
+value stays in the requested type. `commit` protects an existing `result.json`: without
+`--force` the whole new proposal goes to `result.proposed.json` + `proposed/`, leaving
+the old result **and its companion report/evidence/audit untouched**. `check` verifies
+evidence quotes against the **input** records (not against editable result-side text)
+and compares title/DOI/year/abstract/body text with the input, so fabricated source
+text or stale quotes fail the audit.
 
 ## 11. Metrics boundary and evaluation
 

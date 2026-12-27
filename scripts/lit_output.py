@@ -259,7 +259,19 @@ def _collect_fields(raw: Any) -> Tuple[OrderedDict, OrderedDict, List[str]]:
                 if isinstance(x, str):
                     add(x, {}, required)
                 elif isinstance(x, dict):
-                    handle(x, required)
+                    # A list of field-spec objects: [{"name": "case_id", "type": "string"}, ...]
+                    nm = _ci_get(x, ["name", "field", "key"])
+                    if nm and not _looks_like_container(x):
+                        rv = x.get("required")
+                        ov = x.get("optional")
+                        is_opt = False
+                        if rv is not None and not boolish(rv, True):
+                            is_opt = True
+                        if ov is not None and boolish(ov, False):
+                            is_opt = True
+                        add(nm, x, required and not is_opt)
+                    else:
+                        handle(x, required)
             return
         if isinstance(d, str):
             add_names(d, required)
@@ -490,6 +502,21 @@ def _compact_criteria_hits(hits: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return out
 
 
+def _canonical_view(result: Dict[str, Any]) -> Dict[str, Any]:
+    """Overlay the original canonical fields when a contract coerced their names.
+
+    Internal rendering/checks must keep using the full canonical data even if the
+    contract asks e.g. `counts: integer` or `candidates: object`; the contract-facing
+    values remain in `result`, while `canonical_values` holds the originals.
+    """
+    cv = result.get("canonical_values")
+    if isinstance(cv, dict) and cv:
+        view = dict(result)
+        view.update(cv)
+        return view
+    return result
+
+
 def _compact_evidence(evidence: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     out = []
     for e in evidence or []:
@@ -504,7 +531,8 @@ def _compact_evidence(evidence: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 def _lite_record(r: Dict[str, Any]) -> Dict[str, Any]:
     """Small view for kept/pending/excluded lists (full detail lives in candidates)."""
     return {
-        "rid": r.get("rid"), "id": r.get("id"), "title": r.get("title", ""),
+        "rid": r.get("rid"), "id": r.get("id"), "paper_id": r.get("id"),
+        "record_id": r.get("rid"), "candidate_id": r.get("id"), "title": r.get("title", ""),
         "authors": r.get("authors", []), "year": r.get("year"), "venue": r.get("venue", ""),
         "doi": r.get("doi", ""), "label": r.get("label"), "decision": r.get("decision"),
         "tier": r.get("tier"), "relevance": r.get("relevance"), "score": r.get("score"),
@@ -521,7 +549,7 @@ _OPTIONAL_EMPTY_DROP = {
     "pmid", "pmcid", "arxiv_id", "openalex_id", "s2_id", "patent_id", "family_id", "url",
     "keywords", "language", "source", "queries", "query_id", "trial_ids", "extra", "path",
     "opinions", "canonical_for", "duplicate_of", "companion_of", "tie_group", "score_parts",
-    "keyword", "record_errors",
+    "keyword", "record_errors", "fulltext",
 }
 _DROP_FROM_OUTPUT = {
     "verdicts", "study_type_effective", "confidence_used", "requirement_status", "soft_unknown",
@@ -533,7 +561,7 @@ def _trim_candidate(r: Dict[str, Any]) -> Dict[str, Any]:
     """Curated full record: keep everything needed to audit, drop internals and empty aliases."""
     out: Dict[str, Any] = {}
     keep_order = [
-        "rid", "id", "title", "abstract", "authors", "year", "venue", "doi", "url", "type_raw", "kind",
+        "rid", "id", "title", "abstract", "fulltext", "authors", "year", "venue", "doi", "url", "type_raw", "kind",
         "source", "queries", "query_id", "trial_ids", "source_file", "extra", "flags", "record_errors",
         "opinions", "label", "decision", "tier", "relevance", "score", "score_parts", "rank", "tie_group",
         "study_type", "confidence", "evidence_strength", "verified_quote_count", "unverified_quote_count",
@@ -555,6 +583,9 @@ def _trim_candidate(r: Dict[str, Any]) -> Dict[str, Any]:
             out[k] = v
     out["criteria_hits"] = _compact_criteria_hits(r.get("criteria_hits", []))
     out["evidence"] = _compact_evidence(r.get("evidence", []))
+    out["paper_id"] = r.get("id")
+    out["record_id"] = r.get("rid")
+    out["candidate_id"] = r.get("id")
     return out
 
 
@@ -562,7 +593,8 @@ def compact_record(r: Dict[str, Any], full: bool = False) -> Dict[str, Any]:
     if full:
         return r
     out = {
-        "rid": r.get("rid"), "id": r.get("id"), "title": r.get("title", ""),
+        "rid": r.get("rid"), "id": r.get("id"), "paper_id": r.get("id"),
+        "record_id": r.get("rid"), "candidate_id": r.get("id"), "title": r.get("title", ""),
         "authors": r.get("authors", []), "year": r.get("year"), "venue": r.get("venue", ""),
         "doi": r.get("doi", ""), "url": r.get("url", ""), "kind": r.get("kind"),
         "label": r.get("label"), "decision": r.get("decision"), "tier": r.get("tier"),
@@ -582,7 +614,8 @@ def compact_record(r: Dict[str, Any], full: bool = False) -> Dict[str, Any]:
 
 def _row_for_compact(r: Dict[str, Any]) -> Dict[str, Any]:
     return {
-        "rid": r.get("rid"), "id": r.get("id"), "title": r.get("title", ""),
+        "rid": r.get("rid"), "id": r.get("id"), "paper_id": r.get("id"),
+        "record_id": r.get("rid"), "candidate_id": r.get("id"), "title": r.get("title", ""),
         "authors": r.get("authors", []), "year": r.get("year"), "venue": r.get("venue", ""),
         "doi": r.get("doi", ""), "url": r.get("url", ""), "label": r.get("label"),
         "decision": r.get("decision"), "tier": r.get("tier"), "relevance": r.get("relevance"),
@@ -1196,6 +1229,19 @@ def _map_status(canonical: str, enum: List[str]) -> str:
     for p in pools.get(canonical, []):
         if p.lower() in low:
             return low[p.lower()]
+    # Never map a non-complete state to a success-like value just because it is
+    # the first allowed token (e.g. enum ["success", "failed"]).
+    if canonical in {"partial", "empty", "error"}:
+        for p in ("failed", "failure", "error", "missing_input", "incomplete", "partial", "limited"):
+            if p in low:
+                return low[p]
+        for p in ("no_results", "none", "insufficient_evidence"):
+            if p in low:
+                return low[p]
+    elif canonical == "complete":
+        for p in ("success", "successful", "ok", "okay", "done", "completed"):
+            if p in low:
+                return low[p]
     return allowed[0]
 
 
@@ -1291,6 +1337,7 @@ def _adapt_value(val: Any, desired: str, field: str, result: Dict[str, Any]) -> 
 
 
 def _artifact_for_filename(filename: str, artifacts: Dict[str, str], result: Dict[str, Any]) -> str:
+    result = _canonical_view(result)
     low = filename.lower()
     if low.endswith((".md", ".markdown", ".txt")):
         return artifacts.get("report.md", "")
@@ -1308,6 +1355,59 @@ def _artifact_for_filename(filename: str, artifacts: Dict[str, str], result: Dic
                            "main_result": result.get("main_result"), "top_k": _topk_list(result),
                            "ranked_candidates": _ranked_list(result)}, ensure_ascii=False, indent=2) + "\n"
     return artifacts.get("report.md", "")
+
+
+def _nested_schema_issues(field_specs: Dict[str, Any], values: Dict[str, Any]) -> List[str]:
+    """Validate the ordinary nested JSON-Schema constraints we understand.
+
+    Supports type/required/properties/items/enum recursively.  Anything using
+    oneOf/anyOf/allOf/not/$ref/pattern is reported as unvalidated rather than
+    silently treated as satisfied.
+    """
+    issues: List[str] = []
+    unsupported = ("oneOf", "anyOf", "allOf", "not", "$ref", "pattern")
+
+    def walk(spec: Any, value: Any, path: str) -> None:
+        if len(issues) >= 200:
+            return
+        if not isinstance(spec, dict):
+            return
+        for kw in unsupported:
+            if kw in spec:
+                issues.append("%s uses unsupported schema keyword %s" % (path, kw))
+        t = _norm_type(spec.get("type"))
+        if "enum" in spec and isinstance(spec["enum"], list) and value not in spec["enum"]:
+            issues.append("%s value %r not in enum" % (path, value))
+        if t == "object" or "properties" in spec or isinstance(spec.get("required"), list):
+            if isinstance(value, dict):
+                req = spec.get("required")
+                if isinstance(req, list):
+                    for r in req:
+                        if r not in value:
+                            issues.append("%s.%s missing" % (path, r))
+                props = spec.get("properties")
+                if isinstance(props, dict):
+                    for k, sub in props.items():
+                        if k in value:
+                            walk(sub, value[k], path + "." + str(k))
+            elif value is not None and isinstance(spec.get("required"), list):
+                issues.append("%s expected object" % path)
+        if t == "array" or "items" in spec:
+            if isinstance(value, list):
+                items = spec.get("items")
+                if isinstance(items, dict):
+                    for i, v in enumerate(value[:500]):
+                        walk(items, v, path + "[" + str(i) + "]")
+                elif isinstance(items, list):
+                    for i, (sub, v) in enumerate(zip(items, value)):
+                        walk(sub, v, path + "[" + str(i) + "]")
+            elif value is not None:
+                issues.append("%s expected array" % path)
+
+    for field, spec in (field_specs or {}).items():
+        if field in values:
+            walk(spec, values[field], field)
+    return issues
 
 
 def bind_contract(result: Dict[str, Any], contract_info: Dict[str, Any], out_dir: Optional[Path] = None,
@@ -1372,11 +1472,14 @@ def bind_contract(result: Dict[str, Any], contract_info: Dict[str, Any], out_dir
     # Optional fields that share a canonical key must not break the canonical type.
     if canonical_values:
         result["canonical_values"] = canonical_values
+    nested_issues = _nested_schema_issues(contract_info.get("field_specs", {}), result)
+    if nested_issues:
+        unresolved.extend(nested_issues)
     # Status honesty: if contract fields remain unresolved, the result is partial.
     if unresolved and result.get("status_canonical") == "complete":
         result["status_canonical"] = "partial"
-        result["status_reason"] = ("Partial completion: %d output_contract field(s) mapped only by fallback (%s). "
-                                   "Override them or edit result.json before final delivery." % (len(unresolved), ", ".join(unresolved)))
+        result["status_reason"] = ("Partial completion: %d output_contract requirement(s) are unresolved or unvalidated (%s). "
+                                   "Override them or edit result.json before final delivery." % (len(unresolved), ", ".join(unresolved[:12])))
         result["status"] = _map_status("partial", status_enum)
     elif "status" in required:
         result["status"] = _map_status(result.get("status_canonical", "complete"), status_enum)
@@ -1386,21 +1489,31 @@ def bind_contract(result: Dict[str, Any], contract_info: Dict[str, Any], out_dir
     # Keep the human summary / main_result consistent with the final (possibly
     # contract-adjusted) status so a reviewer never sees "complete" beside a
     # partial mapped status.
-    _c = result.get("counts", {})
-    result["summary"] = (
-        "case_id=%s; status_canonical=%s; status=%s; input records=%s, unique works=%s, "
-        "unique studies (retained)=%s; keep=%s, maybe=%s, exclude=%s, duplicate=%s; top_k=%s; "
-        "verified quotes=%s, unverified=%s. Finite snapshot, no live search, no human review performed."
-        % (result.get("case_id"), result.get("status_canonical"), result.get("status"),
-           _c.get("records_total", 0), _c.get("unique_works", 0), _c.get("unique_studies", 0),
-           _c.get("keep", 0), _c.get("maybe", 0), _c.get("exclude", 0), _c.get("duplicate", 0),
-           _c.get("top_k_returned", 0), _c.get("quotes_verified", 0), _c.get("quotes_unverified", 0))
-    )
+    _c = result.get("counts")
+    if not isinstance(_c, dict):
+        _c = (result.get("canonical_values") or {}).get("counts", {})
+    if not isinstance(_c, dict):
+        _c = {}
+    _sm = mapping.get("summary") if isinstance(mapping, dict) else None
+    keep_bound_summary = bool(
+        isinstance(_sm, dict) and (
+            _sm.get("quality") == "override" or _sm.get("desired_type") not in {"", "string"}))
+    if not keep_bound_summary:
+        result["summary"] = (
+            "case_id=%s; status_canonical=%s; status=%s; input records=%s, unique works=%s, "
+            "unique studies (retained)=%s; keep=%s, maybe=%s, exclude=%s, duplicate=%s; top_k=%s; "
+            "verified quotes=%s, unverified=%s. Finite snapshot, no live search, no human review performed."
+            % (result.get("case_id"), result.get("status_canonical"), result.get("status"),
+               _c.get("records_total", 0), _c.get("unique_works", 0), _c.get("unique_studies", 0),
+               _c.get("keep", 0), _c.get("maybe", 0), _c.get("exclude", 0), _c.get("duplicate", 0),
+               _c.get("top_k_returned", 0), _c.get("quotes_verified", 0), _c.get("quotes_unverified", 0))
+        )
     if isinstance(result.get("main_result"), dict):
         result["main_result"]["status"] = result.get("status")
         result["main_result"]["status_canonical"] = result.get("status_canonical")
         result["main_result"]["status_note"] = result.get("status_reason", "")
     report["unresolved"] = unresolved
+    report["nested_schema_issues"] = nested_issues
     report["required_fields"] = required
     report["optional_fields"] = optional
     report["status_enum"] = status_enum
@@ -1414,6 +1527,7 @@ def bind_contract(result: Dict[str, Any], contract_info: Dict[str, Any], out_dir
         "present_required": [f for f in required if f in result],
         "missing_required": [f for f in required if f not in result],
         "unresolved": unresolved,
+        "nested_schema_issues": nested_issues,
         "overrides_applied": report["overrides_applied"],
         "mapping_quality_counts": _count_quality(mapping),
         "contract_satisfied": report["contract_satisfied"],
@@ -1441,6 +1555,7 @@ def _md_escape(s: Any) -> str:
 
 
 def render_report(result: Dict[str, Any]) -> str:
+    result = _canonical_view(result)
     L: List[str] = []
     L.append("# SiftRank 文献筛选与智能排序报告")
     L.append("")
@@ -1641,11 +1756,13 @@ def render_evidence(result: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _candidate_map(result: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], str]:
+    cv = result.get("canonical_values", {})
+    if isinstance(cv, dict) and isinstance(cv.get("candidates"), list):
+        return [x for x in cv["candidates"] if isinstance(x, dict)], "canonical_values.candidates"
     for key in ("candidates", "screening_results"):
         v = result.get(key)
         if isinstance(v, list):
             return [x for x in v if isinstance(x, dict)], key
-    cv = result.get("canonical_values", {})
     if isinstance(cv, dict):
         for key in ("candidates", "screening_results"):
             v = cv.get(key)
@@ -1655,15 +1772,15 @@ def _candidate_map(result: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], str]:
 
 
 def _ranked_list(result: Dict[str, Any]) -> List[Dict[str, Any]]:
+    cv = result.get("canonical_values", {})
+    if isinstance(cv, dict) and isinstance(cv.get("ranked_candidates"), list):
+        return [x for x in cv["ranked_candidates"] if isinstance(x, dict)]
     v = result.get("ranked_candidates")
     if isinstance(v, list):
         return [x for x in v if isinstance(x, dict)]
     v = result.get("top_k")
     if isinstance(v, list):
         return [x for x in v if isinstance(x, dict)]
-    cv = result.get("canonical_values", {})
-    if isinstance(cv, dict) and isinstance(cv.get("ranked_candidates"), list):
-        return [x for x in cv["ranked_candidates"] if isinstance(x, dict)]
     return []
 
 
@@ -1682,6 +1799,7 @@ def _topk_list(result: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 def run_checks(result: Dict[str, Any], intake: Dict[str, Any], contract_info: Dict[str, Any],
                out_dir: Optional[Path] = None, judgments_meta: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    raw_result = result
     errors: List[str] = []
     warnings: List[str] = []
     checks: Dict[str, Any] = {}
@@ -1733,6 +1851,14 @@ def run_checks(result: Dict[str, Any], intake: Dict[str, Any], contract_info: Di
         errors.append("contract fields unresolved but status is complete: " + ", ".join(comp_unresolved))
     if comp_unresolved:
         warnings.append("Contract fields mapped by fallback only (review/override if they matter): " + ", ".join(comp_unresolved))
+    nested_issues = _nested_schema_issues(spec, raw_result)
+    checks["contract_nested_schema_ok"] = not nested_issues
+    if nested_issues:
+        errors.append("output_contract nested schema constraint(s) not met: " + "; ".join(nested_issues[:15]))
+    # From here on use the canonical fields overlayed from `canonical_values`, so a
+    # contract type (e.g. counts: integer, candidates: object) cannot break the
+    # independent evidence/coverage/ranking checks.
+    result = _canonical_view(raw_result)
 
     # --- coverage / metadata preservation ------------------------------------
     cands, cand_key = _candidate_map(result)
@@ -1765,6 +1891,10 @@ def run_checks(result: Dict[str, Any], intake: Dict[str, Any], contract_info: Di
             meta_bad.append("%s doi" % rid)
         if (rr.get("year") or None) != (ir.get("year") or None):
             meta_bad.append("%s year" % rid)
+        if norm_space(rr.get("abstract", "")) != norm_space(ir.get("abstract", "")):
+            meta_bad.append("%s abstract" % rid)
+        if norm_space(rr.get("fulltext", "")) != norm_space(ir.get("fulltext", "")):
+            meta_bad.append("%s fulltext" % rid)
     checks["metadata_preserved"] = not meta_bad
     if meta_bad:
         errors.append("Input metadata was altered (not allowed): " + ", ".join(meta_bad[:30]))
@@ -1867,16 +1997,32 @@ def run_checks(result: Dict[str, Any], intake: Dict[str, Any], contract_info: Di
     # --- evidence verification ----------------------------------------------
     quote_bad = []
     verified_ok = 0
+    verified_fields_by_rid: Dict[str, set] = {}
     for rid, rr in res_by_rid.items():
+        source_rec = in_by_rid.get(rid)
+        if source_rec is None:
+            quote_bad.append("%s has no input record for quote verification" % rid)
+            continue
         for e in rr.get("evidence", []) or []:
             if not isinstance(e, dict):
                 continue
             claimed = bool(e.get("verified"))
-            v = verify_quote(rr, e.get("quote", ""), e.get("field", ""))
+            # Verify against the *input* record, never against result-side text that
+            # an agent could have edited.  This is the independent-evidence guarantee.
+            v = verify_quote(source_rec, e.get("quote", ""), e.get("field", ""))
             if claimed and not v.get("verified"):
                 quote_bad.append("%s %s quote not found: %r" % (rid, e.get("criterion") or "general", str(e.get("quote"))[:80]))
             if claimed and v.get("verified"):
                 verified_ok += 1
+                verified_fields_by_rid.setdefault(rid, set()).add(v.get("field", ""))
+        # A criteria_hit that claims a verified quote must also point at input text.
+        for h in rr.get("criteria_hits", []) or []:
+            if isinstance(h, dict) and h.get("verified_quote"):
+                q = h.get("quote", "")
+                v2 = verify_quote(source_rec, q, h.get("field", ""))
+                if not v2.get("verified"):
+                    quote_bad.append("%s %s criterion quote not found: %r" % (
+                        rid, h.get("id"), str(q)[:80]))
     checks["evidence_quotes_verified"] = not quote_bad
     checks["verified_quotes_checked"] = verified_ok
     if quote_bad:
@@ -1885,12 +2031,10 @@ def run_checks(result: Dict[str, Any], intake: Dict[str, Any], contract_info: Di
     ev_issue = []
     for rid, rr in res_by_rid.items():
         lab = rr.get("label")
+        actual_fields = verified_fields_by_rid.get(rid, set())
         if lab == "keep":
-            if rr.get("has_substantive_verified") is False:
+            if rr.get("has_substantive_verified") is False or not (actual_fields & {"abstract", "body"}):
                 ev_issue.append("%s keep without verified abstract/body quote" % rid)
-            elif not any(e.get("verified") and (e.get("field") or e.get("verified_field")) in {"abstract", "body"}
-                         for e in (rr.get("evidence") or [])):
-                ev_issue.append("%s keep has no verified abstract/body quote" % rid)
             for h in rr.get("criteria_hits", []) or []:
                 if h.get("type") == "include" and h.get("required") and not (h.get("verdict") == "yes" and h.get("verified_quote")):
                     # A review retained as background under a primary-study
@@ -1899,7 +2043,7 @@ def run_checks(result: Dict[str, Any], intake: Dict[str, Any], contract_info: Di
                         continue
                     ev_issue.append("%s keep with required criterion %s not verified" % (rid, h.get("id")))
         elif lab == "exclude":
-            if rr.get("verified_quote_count", 0) == 0 and not any("non_research_type" in str(f) for f in (rr.get("flags") or [])):
+            if not actual_fields and not any("non_research_type" in str(f) for f in (rr.get("flags") or [])):
                 ev_issue.append("%s exclude without verified quote" % rid)
         elif lab == "maybe":
             if not (rr.get("reason") or rr.get("decision_basis")):
@@ -2094,19 +2238,27 @@ def _write_output(out_dir: Path, result: Dict[str, Any], artifacts: Dict[str, st
     out_dir.mkdir(parents=True, exist_ok=True)
     result_path = out_dir / "result.json"
     overwrite = force or not result_path.exists()
-    wrote_result = False
     if overwrite:
         atomic_write_json(result_path, result)
-        wrote_result = True
-    else:
-        atomic_write_json(out_dir / "result.proposed.json", result)
+        for name, content in artifacts.items():
+            if Path(name).name.lower() == "result.json":
+                continue
+            atomic_write_text(out_dir / Path(name).name, content)
+        return True
+    # Protection path: never let new reports/evidence sit beside an old result.json.
+    # Keep the entire proposal together under a separate directory.
+    atomic_write_json(out_dir / "result.proposed.json", result)
+    prop_dir = out_dir / "proposed"
+    prop_dir.mkdir(parents=True, exist_ok=True)
     for name, content in artifacts.items():
         if Path(name).name.lower() == "result.json":
             continue
-        # never write outside out_dir
-        target = out_dir / Path(name).name
-        atomic_write_text(target, content)
-    return wrote_result
+        atomic_write_text(prop_dir / Path(name).name, content)
+    atomic_write_text(out_dir / "PROPOSAL_NOTE.txt",
+                      "result.json already existed and was NOT overwritten.\n"
+                      "The new proposal is kept together as result.proposed.json + proposed/.\n"
+                      "Review it, then re-run `commit --force` only if you intend to replace result.json.\n")
+    return False
 
 
 def assemble(input_dir: Path, work_dir: Path, out_dir: Path, config: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -2211,7 +2363,7 @@ def check(input_dir: Path, work_dir: Path, out_dir: Path, config: Optional[Dict[
 
 
 def print_summary(bundle: Dict[str, Any], mode: str = "assemble") -> None:
-    r = bundle.get("result", {})
+    r = _canonical_view(bundle.get("result", {}))
     c = r.get("counts", {})
     print("SiftRank %s — case_id=%s" % (mode, r.get("case_id")))
     print("status=%s (%s)" % (r.get("status"), r.get("status_canonical")))

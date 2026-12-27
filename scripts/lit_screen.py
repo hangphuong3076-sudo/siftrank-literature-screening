@@ -116,24 +116,24 @@ def load_config() -> Dict[str, Any]:
 # --------------------------------------------------------------------------- #
 
 TITLE_KEYS = ["title", "paper_title", "article_title", "title_text", "display_name", "name",
-              "tittle", "题名", "标题", "标题文本"]
+              "tittle", "题名", "标题", "标题文本", "题目"]
 ABSTRACT_KEYS = ["abstract", "abstract_text", "summary", "description", "teaser", "abstract_en",
-                 "摘要", "摘要文本"]
+                 "摘要", "摘要文本", "摘要内容"]
 AUTHOR_KEYS = ["authors", "author", "authors_list", "creator", "creators", "byline",
                "author_names", "作者", "作者列表"]
 YEAR_KEYS = ["year", "publication_year", "pub_year", "published_year", "date", "published",
-             "issued", "publication_date", "pub_date", "年份", "发表年份", "出版年"]
+             "issued", "publication_date", "pub_date", "年份", "发表年份", "出版年", "出版年份"]
 VENUE_KEYS = ["venue", "journal", "journal_title", "conference", "publication", "container_title",
-              "source_title", "booktitle", "publisher", "期刊", "来源", "期刊名"]
+              "source_title", "booktitle", "publisher", "期刊", "来源", "期刊名", "出处", "刊物"]
 DOI_KEYS = ["doi", "DOI", "digital_object_identifier", "doi_url"]
 PMID_KEYS = ["pmid", "pubmed_id"]
 PMCID_KEYS = ["pmcid", "pmc_id"]
 ARXIV_KEYS = ["arxiv", "arxiv_id", "eprint", "arxiv_url"]
 OPENALEX_KEYS = ["openalex_id", "openalex"]
 S2_KEYS = ["s2_id", "corpus_id", "semantic_scholar_id", "s2_paper_id"]
-URL_KEYS = ["url", "link", "href", "landing_page", "source_url", "record_url"]
+URL_KEYS = ["url", "link", "href", "landing_page", "source_url", "record_url", "链接"]
 TYPE_KEYS = ["type", "publication_type", "pub_type", "document_type", "entry_type",
-             "venue_type", "record_type", "item_type", "文献类型"]
+             "venue_type", "record_type", "item_type", "文献类型", "类型"]
 KEYWORD_KEYS = ["keywords", "keyword", "terms", "index_terms", "关键词"]
 LANGUAGE_KEYS = ["language", "lang", "语种"]
 SOURCE_KEYS = ["source", "database", "source_db", "provider", "data_source", "origin",
@@ -152,31 +152,55 @@ PUBLISHED_TYPES = {"article", "journal-article", "journal_article", "journal art
                    "review", "systematic review", "meta-analysis", "meta analysis", "preprint", "patent"}
 
 SKIP_META_KEYS = {"output_contract", "output_schema", "outputs", "deliverables", "required_outputs",
-                  "result_contract", "contract", "output_fields"}
+                  "result_contract", "contract", "output_fields", "interface_example",
+                  "interface-example", "interface_template", "execution_contract",
+                  "execution-contract", "example_output", "example_result", "sample_output",
+                  "sample_result"}
 
 INCLUDE_KEYS = {"inclusion", "inclusion_criteria", "inclusioncriteria", "include", "includes",
-                "eligibility_inclusion", "inclusion_rule", "inclusion_rules", "included"}
+                "eligibility_inclusion", "inclusion_rule", "inclusion_rules", "included",
+                "纳入标准", "纳入条件", "纳入"}
 EXCLUDE_KEYS = {"exclusion", "exclusion_criteria", "exclusioncriteria", "exclude", "excludes",
-                "exclusions", "eligibility_exclusion", "exclusion_rule", "exclusion_rules", "excluded"}
+                "exclusions", "eligibility_exclusion", "exclusion_rule", "exclusion_rules", "excluded",
+                "排除标准", "排除条件", "排除"}
 LABELING_KEYS = {"annotation_standard", "annotation_guideline", "annotation_guidelines", "labeling_guide",
                  "labelling_guide", "labeling_standard", "labelling_standard", "labeling_standard_manual",
                  "codebook", "screening_rules", "screening_manual", "annotation_protocol", "reviewer_guide",
-                 "review_guide", "annotation", "rubric", "labeling_rules", "labelling_rules"}
+                 "review_guide", "annotation", "rubric", "labeling_rules", "labelling_rules",
+                 "标注标准", "标注指南", "筛选规则", "判定标准", "编码手册"}
 PICO_KEYS = {"pico", "pico_criteria", "pico_elements", "pico_scope"}
 SCOPE_KEYS = {"scope", "retrieval_scope", "search_scope", "screening_scope", "review_scope"}
 QUERY_CONTAINERS = {"queries", "search_queries", "query_inputs", "query_log", "retrieval_queries",
-                    "search_log", "actual_queries", "query_set", "query_plan", "search_strategy"}
+                    "search_log", "actual_queries", "query_set", "query_plan", "search_strategy",
+                    "检索式", "查询式", "检索输入", "检索词"}
 OPINION_CONTAINERS = {"opinions", "opinion", "annotations", "annotation", "reviews", "reviewer_opinions",
                       "reviewer_labels", "reviewer_judgments", "annotator_labels", "annotator_opinions",
                       "votes", "reviewer_votes", "labels", "judgments", "decisions", "assessments",
-                      "manual_labels", "screening_opinions", "screening_labels", "fixtures"}
+                      "manual_labels", "screening_opinions", "screening_labels", "fixtures",
+                      "评审意见", "标注意见", "标注", "人工标注", "意见"}
 OPINION_SCALARS = {"label", "screen_label", "relevance_label", "decision", "verdict", "relevant",
                    "relevance", "is_relevant", "include", "exclude", "recommendation", "assessment"}
 
 CAND_KEYS = {"candidates", "records", "papers", "hits", "works", "items", "documents", "literature",
              "corpus", "candidate_set", "pool", "retrieved", "search_results", "results", "articles",
              "publications", "entries", "record_list", "candidate_records", "retrieved_records",
-             "hits_list", "search_hits", "candidate_papers", "records_list", "snapshot", "batch"}
+             "hits_list", "search_hits", "candidate_papers", "records_list", "snapshot", "batch",
+             "候选文献", "候选集", "候选记录", "文献列表", "检索结果", "文献记录"}
+
+# Subtrees that must never be mined for candidate papers: they hold rules,
+# hand-label examples, reference answers or organizer interface examples.
+NON_CANDIDATE_KEYS = {
+    "criteria", "inclusion", "exclusion", "inclusion_criteria", "exclusion_criteria",
+    "eligibility", "eligibility_criteria", "pico", "pico_criteria", "screening_criteria",
+    "annotation_standard", "labeling_guide", "labelling_guide", "labeling_standard",
+    "labelling_standard", "codebook", "screening_rules", "screening_manual", "rubric",
+    "annotation_guideline", "annotation_guidelines", "reviewer_guide", "labeling_rules",
+    "labels", "label", "gold", "gold_standard", "gold_label", "gold_labels", "expected",
+    "expected_label", "expected_labels", "answer", "answers", "whiteboard", "ground_truth",
+    "reference_label", "reference_answer", "reference_answers",
+    "interface_example", "interface-example", "execution_contract", "execution-contract",
+    "opinions", "annotations", "reviewer_opinions", "votes",
+}
 
 FACET_DEFAULT_REQUIRED = {
     "object": True,
@@ -229,6 +253,16 @@ TRIAL_ID_RE = re.compile(
     r"UMIN[\w\-]{4,}|jRCT\w{4,}|DRKS\d{6,}|CTRI/\d{4}/\d+/\d+)\b"
 )
 YEAR_RANGE_RE = re.compile(r"(19|20)\d{2}\s*(?:[-–—~]|to|through|至|到)\s*(19|20)\d{2}", re.I)
+
+
+def _year_windows_from_text(text: Any) -> List[Tuple[int, int]]:
+    """Extract [lo, hi] windows from a date/time criterion (e.g. 'Published 2018-2024')."""
+    yrs = [int(m.group(0)) for m in re.finditer(r"(?:19|20)\d{2}", str(text or ""))]
+    if len(yrs) < 2:
+        return []
+    if len(yrs) % 2 == 0:
+        return [(min(yrs[i], yrs[i + 1]), max(yrs[i], yrs[i + 1])) for i in range(0, len(yrs), 2)]
+    return [(min(yrs), max(yrs))]
 
 
 # --------------------------------------------------------------------------- #
@@ -380,6 +414,17 @@ def _split_rule_lines(text: str) -> List[str]:
         if s:
             out.append(s)
     return out
+
+
+def _value_has_records(value: Any) -> bool:
+    """True when a subtree looks like candidate records (never scan it for criteria)."""
+    if isinstance(value, list):
+        return any(_looks_like_record(x) for x in value[:10])
+    if isinstance(value, dict):
+        if _looks_like_record(value):
+            return True
+        return any(_looks_like_record(x) for x in list(value.values())[:10])
+    return False
 
 
 def extract_criteria(case_obj: Any, question: str = "") -> Tuple[List[Dict[str, Any]], str, List[str]]:
@@ -543,6 +588,14 @@ def extract_criteria(case_obj: Any, question: str = "") -> Tuple[List[Dict[str, 
                 if kl in SKIP_META_KEYS:
                     continue
                 p = path + (str(k),)
+                # Candidate records can carry metadata fields named study_type, language,
+                # timeframe, criteria, etc.  They are evidence rows, not screening rules.
+                criteria_like = (kl in INCLUDE_KEYS or kl in EXCLUDE_KEYS or kl in PICO_KEYS
+                                 or kl in LABELING_KEYS or kl in {
+                                     "criteria", "screening_criteria", "eligibility_criteria", "eligibility",
+                                     "selection_criteria", "screening_rule", "screening_spec"})
+                if isinstance(v, (list, dict)) and _value_has_records(v) and not criteria_like:
+                    continue
                 if kl in INCLUDE_KEYS:
                     consume(v, "include", p, "inclusion")
                 elif kl in EXCLUDE_KEYS:
@@ -916,12 +969,23 @@ def extract_record_opinions(raw: Dict[str, Any], record_label: str, rid: str) ->
 # --------------------------------------------------------------------------- #
 
 
+def _is_textish(v: Any) -> bool:
+    if isinstance(v, str):
+        return bool(v.strip())
+    if isinstance(v, dict):
+        return any(isinstance(v.get(k), str) and v.get(k, "").strip()
+                   for k in ("text", "value", "en", "title", "name", "content"))
+    if isinstance(v, list):
+        return any(isinstance(x, str) and x.strip() for x in v)
+    return False
+
+
 def _looks_like_record(d: Any) -> bool:
     if not isinstance(d, dict):
         return False
     low = {str(k).lower() for k in d.keys()}
-    title = any(_ci_get(d, [k]) for k in TITLE_KEYS)
-    abstract = any(_ci_get(d, [k]) for k in ABSTRACT_KEYS)
+    title = any(_is_textish(_ci_get(d, [k])) for k in TITLE_KEYS)
+    abstract = any(_is_textish(_ci_get(d, [k])) for k in ABSTRACT_KEYS)
     idv = any(_ci_get(d, [k]) for k in ID_KEYS)
     meta = any(_ci_get(d, [k]) for k in DOI_KEYS + ["year", "publication_year", "authors", "author", "url", "venue"])
     if title or abstract:
@@ -929,6 +993,16 @@ def _looks_like_record(d: Any) -> bool:
     if idv and meta:
         return True
     return False
+
+
+def _strong_record(d: Any) -> bool:
+    """Bibliographic evidence beyond a bare title/name (used for singleton materials)."""
+    if not isinstance(d, dict) or not _looks_like_record(d):
+        return False
+    has_abs = any(_ci_get(d, [k]) for k in ABSTRACT_KEYS)
+    has_doi = any(_ci_get(d, [k]) for k in DOI_KEYS + PMID_KEYS + ARXIV_KEYS)
+    has_year_author = any(_ci_get(d, [k]) for k in YEAR_KEYS) and any(_ci_get(d, [k]) for k in AUTHOR_KEYS)
+    return bool(has_abs or has_doi or has_year_author)
 
 
 def _venue_string(value: Any) -> str:
@@ -939,6 +1013,19 @@ def _venue_string(value: Any) -> str:
         return ""
     if isinstance(value, list):
         return "; ".join(norm_space(v) for v in value if v)
+    return norm_space(value)
+
+
+def _text_from_value(value: Any) -> str:
+    """Extract readable text from a string, list or language-keyed dict field."""
+    if isinstance(value, dict):
+        for k in ("text", "value", "en", "title", "name", "content", "abstract"):
+            v = value.get(k)
+            if isinstance(v, str) and v.strip():
+                return norm_space(v)
+        return norm_space("; ".join(v for v in value.values() if isinstance(v, str)))
+    if isinstance(value, list):
+        return norm_space("; ".join(str(v) for v in value if isinstance(v, (str, int, float))))
     return norm_space(value)
 
 
@@ -989,13 +1076,21 @@ KNOWN_RECORD_KEYS.update({"fulltext", "full_text", "body", "content", "text"})
 
 def normalize_record(raw: Dict[str, Any], rid: str, source_file: str, ctx: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     ctx = ctx or {}
-    title = norm_space(_ci_get(raw, TITLE_KEYS))
-    abstract = norm_space(_ci_get(raw, ABSTRACT_KEYS))
+    title = _text_from_value(_ci_get(raw, TITLE_KEYS))
+    abstract = _text_from_value(_ci_get(raw, ABSTRACT_KEYS))
     # some datasets nest abstract under abstract.text
     if not abstract:
         a = _ci_get(raw, ABSTRACT_KEYS)
         if isinstance(a, dict):
             abstract = norm_space(_ci_get(a, ["text", "content", "value"]))
+    # Optional supplied body/full-text evidence.  Keep it explicitly: it is used
+    # for quote verification (field=body) and must survive into result candidates
+    # so `check` can re-verify quotes against the committed file.
+    body_raw = _ci_get(raw, ["fulltext", "full_text", "body", "content", "text", "markdown",
+                             "full_text_content", "pdf_text"])
+    fulltext = _text_from_value(body_raw) if body_raw else ""
+    if len(fulltext) > 30000:
+        fulltext = fulltext[:30000]
     authors_raw = _ci_get(raw, AUTHOR_KEYS)
     authors = authors_list(authors_raw)
     year_raw = _ci_get(raw, YEAR_KEYS)
@@ -1094,6 +1189,7 @@ def normalize_record(raw: Dict[str, Any], rid: str, source_file: str, ctx: Optio
         "id": orig_id,
         "title": title,
         "abstract": abstract,
+        "fulltext": fulltext,
         "authors": authors,
         "year": year,
         "venue": venue,
@@ -1153,14 +1249,18 @@ def _collect_arrays_from_json(doc: Any, source_file: str) -> List[Dict[str, Any]
                 local["source_db"] = norm_space(db)
             for k, v in obj.items():
                 kl = str(k).lower()
-                if kl in SKIP_META_KEYS:
+                if kl in SKIP_META_KEYS or kl in NON_CANDIDATE_KEYS:
                     continue
                 p = path + (str(k),)
                 if isinstance(v, list):
                     recs = [x for x in v if _looks_like_record(x)]
                     ndict = sum(1 for x in v if isinstance(x, dict))
                     explicit = kl in CAND_KEYS
-                    if recs and (explicit or (len(recs) >= 2 and len(recs) >= 0.7 * max(1, ndict))):
+                    material_like = kl in {"materials", "sources", "files", "datasets"}
+                    singleton_material = (material_like and len(recs) == 1 and len(v) == 1
+                                          and _strong_record(recs[0]))
+                    if recs and (explicit or singleton_material
+                                 or (len(recs) >= 2 and len(recs) >= 0.7 * max(1, ndict))):
                         arrays.append({
                             "source_file": source_file,
                             "path": _path_str(p),
@@ -1174,6 +1274,19 @@ def _collect_arrays_from_json(doc: Any, source_file: str) -> List[Dict[str, Any]
                         if isinstance(x, (dict, list)):
                             visit(x, p + (str(i),), local)
                 elif isinstance(v, dict):
+                    if kl in CAND_KEYS and _looks_like_record(v):
+                        # a single paper object under an explicit candidate key
+                        arrays.append({
+                            "source_file": source_file, "path": _path_str(p), "key": kl,
+                            "explicit": True, "items": [v], "ctx": dict(local),
+                        })
+                        continue
+                    if kl in {"materials", "sources", "files", "datasets"} and _strong_record(v):
+                        arrays.append({
+                            "source_file": source_file, "path": _path_str(p), "key": kl,
+                            "explicit": True, "items": [v], "ctx": dict(local),
+                        })
+                        continue
                     vals = list(v.values())
                     if kl in CAND_KEYS and vals and all(isinstance(x, dict) for x in vals) and \
                             sum(1 for x in vals if _looks_like_record(x)) >= max(1, 0.6 * len(vals)):
@@ -1352,6 +1465,8 @@ def _extract_question(case_obj: Any, task_md: str) -> Tuple[str, str]:
         keyset = {k.lower() for k in keys}
         best = None
         for path, k, v in _walk_kv(obj, skip=skip):
+            if any(str(p).lower() in CAND_KEYS for p in path):
+                continue
             if str(k).lower() in keyset and isinstance(v, (str, int, float)):
                 s = norm_space(v)
                 if s and (best is None or len(s) > len(best[0])):
@@ -1359,7 +1474,8 @@ def _extract_question(case_obj: Any, task_md: str) -> Tuple[str, str]:
         return best if best else (None, "")
 
     rq, src = find(case_obj, ["research_question", "researchquestion", "research_goal", "research_objective",
-                              "question", "main_question", "topic", "objective", "goal"], SKIP_META_KEYS)
+                              "question", "main_question", "topic", "objective", "goal",
+                              "研究问题", "科研问题", "研究目标", "研究主题"], SKIP_META_KEYS)
     if rq:
         return rq, src
     # fall back to task.md headings
@@ -1376,7 +1492,7 @@ def _extract_question(case_obj: Any, task_md: str) -> Tuple[str, str]:
 
 
 def _extract_case_id(case_obj: Any, task_md: str, input_dir: Path) -> Tuple[str, str]:
-    for keys in (["case_id"], ["caseId"], ["case"], ["task_id"]):
+    for keys in (["case_id"], ["caseId"], ["case"], ["task_id"], ["案例编号"], ["案例id"]):
         for path, k, v in _walk_kv(case_obj, skip=SKIP_META_KEYS):
             if str(k).lower() in {x.lower() for x in keys} and isinstance(v, (str, int, float)):
                 s = norm_space(v)
@@ -1397,6 +1513,8 @@ def _extract_case_id(case_obj: Any, task_md: str, input_dir: Path) -> Tuple[str,
 def _extract_scope(case_obj: Any) -> Dict[str, Any]:
     scope: Dict[str, Any] = {}
     for path, k, v in _walk_kv(case_obj, skip=SKIP_META_KEYS):
+        if any(str(p).lower() in CAND_KEYS for p in path):
+            continue
         kl = str(k).lower()
         if kl in {"timeframe", "date_range", "time_window", "publication_window", "year_range", "years",
                   "publication_years", "date_window"} and isinstance(v, (str, int, list)):
@@ -1415,8 +1533,11 @@ def _extract_scope(case_obj: Any) -> Dict[str, Any]:
 def _extract_k(case_obj: Any, task_md: str) -> Tuple[int, str]:
     def scan(obj: Any, skip: Iterable[str]) -> Tuple[Optional[int], str]:
         for path, k, v in _walk_kv(obj, skip=skip):
+            if any(str(p).lower() in CAND_KEYS for p in path):
+                continue
             kl = str(k).lower()
-            if kl in {"k", "top_k", "topk", "target_k", "n_top", "return_k", "max_results", "max_results_to_return"}:
+            if kl in {"k", "top_k", "topk", "target_k", "n_top", "return_k", "max_results", "max_results_to_return",
+                      "返回数量", "篇数"}:
                 n = None
                 if isinstance(v, (int, float)) and not isinstance(v, bool):
                     n = int(v)
@@ -1441,6 +1562,8 @@ def _extract_k(case_obj: Any, task_md: str) -> Tuple[int, str]:
             pass
     if n is None:
         m = re.search(r"(?:top[-\s]?k|review[-\s]?k|\bk\b)\s*[=:：]\s*(\d{1,3})", task_md or "", re.I)
+        if not m:
+            m = re.search(r"(?:前|取前|返回)\s*(\d{1,3})\s*(?:篇|条|个)", task_md or "")
         if m:
             n, src = int(m.group(1)), "task.md"
     if n is None:
@@ -1450,6 +1573,8 @@ def _extract_k(case_obj: Any, task_md: str) -> Tuple[int, str]:
 
 def _extract_contract_raw(case_obj: Any) -> Tuple[Any, str]:
     for path, k, v in _walk_kv(case_obj, skip=set()):
+        if any(str(p).lower() in CAND_KEYS for p in path):
+            continue
         kl = str(k).lower()
         if kl in {"output_contract", "result_contract", "output_schema", "required_outputs", "output_fields"}:
             if isinstance(v, (dict, list, str)):
@@ -1612,7 +1737,7 @@ def dedupe_analysis(records: List[Dict[str, Any]], judgments: Optional[Dict[str,
             if pre_i == pre_j and not au and yd > 2:
                 continue
             sim = title_similarity(ti, tj)
-            if sim >= 0.92 and len(nti) >= 25 and len(ntj) >= 25 and au:
+            if sim >= 0.92 and len(nti) >= 25 and len(ntj) >= 25 and au and (not (yi and yj) or yd <= 2):
                 if uf.union(i, j):
                     basis[(min(i, j), max(i, j))] = "near-identical title (%.2f); author/year support" % sim
             elif sim >= 0.86 and (pre_i != pre_j) and au and yd <= 2:
@@ -2144,6 +2269,17 @@ def load_inputs(input_dir: Path) -> Dict[str, Any]:
         suffix = p.suffix.lower()
         meta = {"path": rel, "suffix": suffix, "bytes": p.stat().st_size, "sha256": sha256_file(p),
                 "parsed": False, "kind": "", "notes": []}
+        # Organizer resource companions (interface-example / execution-contract) are
+        # documentation, not the case snapshot.  Never turn their illustrative
+        # records into candidate rows.
+        base_l = p.stem.lower().replace("_", "-")
+        if any(tok in base_l for tok in ("interface-example", "execution-contract", "interface-template",
+                                         "execution-template")):
+            meta["parsed"] = True
+            meta["kind"] = "resource"
+            meta["notes"].append("Resource-like companion file; excluded from candidate extraction.")
+            file_meta.append(meta)
+            continue
         try:
             if suffix == ".json":
                 obj, err = load_json_file(p)
@@ -2410,6 +2546,7 @@ def prepare_workspace(input_dir: Path, work_dir: Path, config: Optional[Dict[str
         "k_source": k_src,
         "contract_summary": contract_summary,
         "reference_like_fields_ignored": reference_like,
+        "resource_like_files_ignored": [m["path"] for m in file_meta if m.get("kind") == "resource"],
         "notes": [
             "Candidate arrays are discovered by record-shape heuristics (title/abstract or id+metadata), not by fixed field names.",
             "Unrecognised top-level keys are listed, not silently discarded; the agent should inspect case.json/task.md for their meaning.",
@@ -3270,6 +3407,7 @@ def _field_map(rec: Dict[str, Any]) -> List[Tuple[str, str]]:
             out.append((name, s))
     add("title", rec.get("title"))
     add("abstract", rec.get("abstract"))
+    add("body", rec.get("fulltext"))
     # body / full text fields from extra
     for k, v in (rec.get("extra") or {}).items():
         kl = str(k).lower()
@@ -3666,7 +3804,7 @@ def derive_record_decision(rec: Dict[str, Any], criteria: List[Dict[str, Any]], 
     substantive_verified = [e for e in verified_ev if e["verified_field"] in {"abstract", "body"}]
     has_substantive = bool(substantive_verified)
     title_or_meta_only = bool(verified_ev) and not has_substantive
-    if rec.get("abstract"):
+    if rec.get("abstract") or rec.get("fulltext"):
         title_only_evidence = title_or_meta_only
     else:
         title_only_evidence = bool(verified_ev)
@@ -3744,6 +3882,24 @@ def derive_record_decision(rec: Dict[str, Any], criteria: List[Dict[str, Any]], 
         reason_codes.append(code)
         basis_bits.append(why)
 
+    # Holistic mode skips per-criterion verdicts, but explicit date windows and
+    # missing years remain hard deterministic facts (a 2017 paper cannot become a
+    # 2019-2024 keep merely because the whole card is holistic).
+    h_time_fail: List[Dict[str, Any]] = []
+    h_time_missing: List[Dict[str, Any]] = []
+    h_time_unknown: List[Dict[str, Any]] = []
+    if holistic:
+        for c in criteria:
+            if c["type"] != "include" or not c.get("required") or c["facet"] != "time":
+                continue
+            wins = _year_windows_from_text(c["text"])
+            if not wins:
+                h_time_unknown.append(c)
+            elif not rec.get("year"):
+                h_time_missing.append(c)
+            elif not any(lo <= int(rec["year"]) <= hi for lo, hi in wins):
+                h_time_fail.append(c)
+
     # 1) hard rule exclusions
     if ex_yes_verified:
         exclude_now("EXCLUSION_CRITERION", "Exclusion criterion satisfied with verified evidence: " +
@@ -3773,6 +3929,29 @@ def derive_record_decision(rec: Dict[str, Any], criteria: List[Dict[str, Any]], 
                 exclude_now("AGENT_EXCLUDE", "Agent labelled exclude with verified supporting evidence.")
             else:
                 pending_now("EXCLUDE_UNVERIFIED", "Label exclude without a verified quote; downgraded to pending (fail-closed).")
+        elif holistic and label == "keep" and h_time_fail:
+            year_str = str(rec.get("year"))
+            ver = verify_quote(rec, year_str, "year")
+            if ver.get("verified"):
+                ev = {"criterion": h_time_fail[0]["id"], "criterion_type": "include",
+                      "criterion_facet": "time", "verdict": "no", "quote": year_str,
+                      "field_hint": "year", "verified": True, "verified_field": ver["field"],
+                      "verify_reason": ver["reason"], "start": ver["start"], "end": ver["end"],
+                      "note": "holistic time-window gate"}
+                evidence.append(ev)
+                verified_ev.append(ev)
+                exclude_now("TIME_WINDOW_MISMATCH",
+                            "Holistic keep but publication year %s is outside the required window(s) in %s." % (
+                                year_str, ", ".join(c["id"] for c in h_time_fail)))
+            else:
+                pending_now("TIME_WINDOW_UNVERIFIED", "Holistic keep but the required time window could not be verified.")
+        elif holistic and label == "keep" and h_time_missing:
+            pending_now("MISSING_YEAR_FOR_TIME_WINDOW",
+                        "Holistic keep but the publication year is missing and a required time window applies.")
+        elif holistic and label == "keep" and h_time_unknown:
+            pending_now("TIME_REQUIREMENT_UNCHECKED",
+                        "Holistic mode cannot check a non-range time criterion: " + ", ".join(c["id"] for c in h_time_unknown) +
+                        "; use per-criterion mode for this record.")
         elif ex_yes_unverified:
             pending_now("EXCLUSION_UNVERIFIED", "Exclusion claimed without verifiable quote: " + ", ".join(c["id"] for c in ex_yes_unverified))
         elif blocking_non_hard_no:
@@ -3806,8 +3985,8 @@ def derive_record_decision(rec: Dict[str, Any], criteria: List[Dict[str, Any]], 
                                 "Required criterion not verified: " + ", ".join(
                                     "%s=%s%s" % (x["id"], x["verdict"], "" if x["verified"] else "(no verified quote)")
                                     for x in req_fail))
-                elif not rec.get("abstract"):
-                    pending_now("MISSING_ABSTRACT", "No abstract in input; relevance cannot be established from the supplied snapshot.")
+                elif not rec.get("abstract") and not rec.get("fulltext"):
+                    pending_now("MISSING_ABSTRACT", "No abstract/body text in input; relevance cannot be established from the supplied snapshot.")
                 elif not has_substantive:
                     pending_now("TITLE_OR_META_ONLY", "No verified abstract/body quote supports relevance; title-only hits never justify keep.")
                 elif eff_strength in {"none", "weak"}:

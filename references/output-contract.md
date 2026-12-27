@@ -91,8 +91,31 @@ Special cases:
 `contract_report.json` contains: `present`, `contract_path`, `kind`, `required_fields`,
 `optional_fields`, `field_specs`, `status_enum`, `file_hints`, `task_md_hints`,
 `mapping` (per field: source, quality, desired_type, resolved, required),
-`unresolved`, `overrides_applied`, `contract_satisfied`.
+`unresolved`, `nested_schema_issues`, `overrides_applied`, `contract_satisfied`.
 `result.json.contract_compliance` mirrors the important parts for the reviewer.
+
+### Nested JSON-Schema constraints
+
+Ordinary nested constraints are validated recursively: `type`, `required`, `properties`,
+`items`, `enum`. For example, a contract requiring
+`screening_results[].paper_id` passes when every screening row has `paper_id` (compact
+rows also expose `rid`, `id`, `paper_id`, `record_id`, `candidate_id`). A missing nested
+field is listed as e.g. `screening_results[0].foobar missing` in `nested_schema_issues`
+/ `unresolved`, sets status to `partial`, and makes `check` fail — never a false pass.
+Structures using `oneOf`/`anyOf`/`allOf`/`not`/`$ref`/`pattern` are reported as
+unsupported/unvalidated rather than treated as satisfied; the agent should resolve them
+by overriding/editing the result and/or reporting the limitation.
+
+### Canonical values under type coercion
+
+If the contract reuses a canonical name with a different type, the contract-facing
+value is coerced and the original canonical value is preserved under `canonical_values`
+(e.g. `counts: integer` → count at top level, original dict under
+`canonical_values.counts`; `candidates: object` → object view at top level, full
+canonical list under `canonical_values.candidates`). Internal rendering, reports and
+`check` use the canonical overlay, so type coercion does not break coverage/evidence/
+ranking audits. A contract-adapted `summary` object and an agent override are not
+overwritten by the binder's status-string reconstruction.
 
 ## 4. If fields are unresolved / missing / wrong
 
@@ -115,6 +138,10 @@ Special cases:
   complete (mapped to the enum).
 - You can also use `/app/work/result_overrides.json` as a plain top-level field patch
   (same idea, no `fields` wrapper).
+
+`commit` without `--force` will not touch an existing `result.json` **or its companion
+files**; the new proposal is kept as `result.proposed.json` + `proposed/` (and
+`PROPOSAL_NOTE.txt`). This prevents an old result from sitting beside new reports.
 
 **Alternative: edit the final result.** After `commit`, open `/app/output/result.json`
 and add/fix the contract fields directly, preserving the canonical fields (`case_id`,

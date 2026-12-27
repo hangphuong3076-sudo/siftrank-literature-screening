@@ -35,16 +35,16 @@
 | 去重/版本/同研究 | 精确 DOI/PMID/arXiv 等 → 保守标题+作者/年份 → 预印本↔正式版；试验注册号/二次分析只链接共享 study unit，不合并；所有输入行保留，重复不占 top-k | `duplicate_groups[]`、`companion_links[]`、`duplicate_of`、`study_unit`、`unique_works/unique_studies` 守恒 |
 | 稳定可解释排序 | 先 tier，层内 `score = 100 × Σ wᵢ × partᵢ`；权重与分量全部公开；固定 `year↓ → title↑ → rid↑` 破平；k 取题面/契约，否则 10；边界同分显式披露；8 个权重扰动看稳定性 | `ranked_candidates[]`、`score_parts`、`tie_groups`、`boundary_tie`、`top_k_tied_extra`、`stability` |
 | 契约适配 | 递归读 dict/list/JSON Schema/嵌套/字符串；精确→别名→启发式→可披露兜底；状态枚举映射；文件名提示；未识别字段标 unresolved 并标 partial，Agent 用 `contract_overrides.json` 补齐；不静默猜测 | `contract_report.json`、`contract_compliance`、`contract` |
-| 独立复核 | `check` 只读 `result.json`+输入，重算 case_id/契约字段与类型/全量覆盖/元数据未改动/计数恒等/重复处理/排序与 k/平局/引文子串/keep-exclude 证据规则/状态诚实性 | `audit.json`、`check --json` |
+| 独立复核 | `check` 只读 `result.json`+输入，重算 case_id/契约字段与类型/嵌套 Schema 约束/全量覆盖/题目/摘要/正文/DOI/年份未改动/计数恒等/重复处理/排序与 k/平局/**对输入逐字重验引文**/keep-exclude 证据规则/状态诚实性；篡改结果侧摘要或引文会被拒绝 | `audit.json`、`check --json` |
 | 异常/预算 | 空集 `empty`、坏输入 `error`、缺内容 `partial` 均落盘；每批 6 条判读卡、默认 8–12 次工具调用；超时仍可 `assemble/commit` 得到诚实的 partial | `status_canonical`、`status_reason`、`limitations`、`review_queue` |
 
 **适用条件与边界**
 
 适用于“给定研究问题 + 有限候选快照（标题/摘要/元数据，或随附正文片段）+ 纳排标准 + 输出契约”的全量初筛与优先级排序。不负责实时数据库检索、全局召回、全文精读/写作、系统综述双人纳排；不宣称人工复核已发生。PDF-only 候选不由确定性解析器 OCR（显式 `partial` 并提示用环境 PDF 文本工具）。权重/阈值先验固定、不做隐藏案例调参；无完整金标准时**不报告 precision@k/recall@k/nDCG**。
 
-**调用与接口**：`SKILL.md` 给出 8–12 次工具调用的最短主路：`prepare → show（分批）→ 写 judgments.d/batch-NN.json → assemble → 看 contract_report/proposed → （必要时 contract_overrides.json）→ commit → check`。`assemble` 只写 `/app/work` 的 proposed，`commit` 是唯一写 `/app/output/result.json` 的命令且默认拒绝覆盖已有结果；若 Agent 选择按真实契约手写/改 `result.json`，`check` 仍可独立复核且会给出“与 proposed 不同”的诚实警告。
+**调用与接口**：`SKILL.md` 给出 8–12 次工具调用的最短主路：`prepare → show（分批）→ 写 judgments.d/batch-NN.json → assemble → 看 contract_report/proposed → （必要时 contract_overrides.json）→ commit → check`。`assemble` 只写 `/app/work` 的 proposed，`commit` 是唯一写 `/app/output/result.json` 的命令且默认拒绝覆盖已有结果；被拒绝时完整新提案留在 `result.proposed.json + proposed/`，旧结果及其 report/evidence/audit 不被改动。若 Agent 选择按真实契约手写/改 `result.json`，`check` 仍可独立复核且会给出“与 proposed 不同”的诚实警告。
 
-**资源清单**：`SKILL.md`、`README.md`、`SUBMISSION.md`、`CHANGELOG.md`、`LICENSE`、`GITHUB_URL.txt`；`assets/config.json`；`scripts/`（`screen.py` CLI、`lit_common.py`、`lit_screen.py`、`lit_output.py`、`selftest.py`）；`references/`（judgment-guide、method、output-contract、failure-modes）；`examples/`（`example_bundle.json` 6 个合成案例 + README）。共 18 个纯文本文件、约 0.51 MB，无二进制/符号链接/第三方依赖；Python 3.9+ 标准库。
+**资源清单**：`SKILL.md`、`README.md`、`SUBMISSION.md`、`CHANGELOG.md`、`LICENSE`、`GITHUB_URL.txt`；`assets/config.json`；`scripts/`（`screen.py` CLI、`lit_common.py`、`lit_screen.py`、`lit_output.py`、`selftest.py`）；`references/`（judgment-guide、method、output-contract、failure-modes）；`examples/`（`example_bundle.json` 6 个合成案例 + README）。共 18 个纯文本文件、约 0.55 MB，无二进制/符号链接/第三方依赖；Python 3.9+ 标准库。
 
 ## 好效果
 
@@ -72,4 +72,4 @@
 
 **诚实边界**：以上全部是本地合成自测，**不是**平台官方成绩，也不冒称已有人工复核、实时检索或对官方隐藏 3 个案例的白板/成绩。官方效果以平台固定 3 案例、基础 Agent/Skill Agent 对照和实际运行记录为准；本作品提交后不自行填报任何平台分。公开作品的一手复盘（规则引擎 vs Agent 语义判断）与权威方法（PRISMA 2020、Cochrane Ch.3/4/5、Bramer 2016、Rayyan、ASReview、LLM screening 评估）详见 `references/method.md`，它们只用于设计依据，不构成对官方案例内容的假设。
 
-**自审结论**：当前版本在本地合成覆盖的 6 类案例 × 正常/异常路径上 `prepare/assemble/commit/check` 全绿；核心不变量（全量覆盖、计数守恒、引文逐字、keep/exclude 证据、层优先、k/平局、契约字段、状态诚实）均有独立重算；未发现需要隐瞒的失败。未验证项：真实官方 3 案的具体字段规模与模型运行耗时、PDF-only 输入、以及平台评分。若官方 `case.json` 形状超出当前递归发现/字段映射范围，`shape_report.json`/`contract_report.json` 会显式列出未识别键与 unresolved 字段，Agent 可按 `SKILL.md` 用 `contract_overrides.json` 补齐或直接按 `task.md` 调整，而不会静默补造。
+**自审结论**：当前版本在本地合成覆盖的 6 类案例 × 正常/异常路径上 `prepare/assemble/commit/check` 全绿；核心不变量（全量覆盖、计数守恒、引文对输入逐字、keep/exclude 证据、层优先、k/平局、契约字段、状态诚实）均有独立重算；未发现需要隐瞒的失败。提交前又做了一轮只读独立 codex 审查：其复现的候选发现误收/漏收、契约类型组合崩溃与嵌套 Schema 假通过、受保护 commit 旁伴随文件不一致、引文对结果侧文本自证、正文证据被丢弃、holistic 绕过时间窗等问题均已修复并补了回归探针（不属于随包 selftest 的 128 项之外，另有本地回归脚本全过）；审查结论为 READY-WITH-FIXES，修复后未见剩余阻断项。未验证项：真实官方 3 案的具体字段规模与模型运行耗时、PDF-only 输入、以及平台评分。若官方 `case.json` 形状超出当前递归发现/字段映射范围，`shape_report.json`/`contract_report.json` 会显式列出未识别键与 unresolved 字段，Agent 可按 `SKILL.md` 用 `contract_overrides.json` 补齐或直接按 `task.md` 调整，而不会静默补造。
