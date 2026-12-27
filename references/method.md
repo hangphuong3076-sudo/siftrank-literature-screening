@@ -1,0 +1,296 @@
+# Method — SiftRank's deterministic pipeline and its boundaries
+
+This document explains what the scripts do, why, and where the limits are. The task is
+not "rank a lot of papers" or "use many features"; it is: **make each retain / pending /
+exclude decision evidence-grounded, put the genuinely useful papers where a reader will
+actually look, and let a second person recompute both.** The design follows the
+systematic-review tradition (explicit eligibility criteria, title/abstract screening
+that over-includes when uncertain, conservative deduplication, audit trail) and
+information-retrieval practice (tier-first ranking, deterministic tie-breaking, metrics
+only when a gold set exists). It does not claim to replace a full systematic review.
+
+## 1. Why a semantic/deterministic split
+
+Public attempts on this challenge that let a keyword engine decide relevance plateaued
+around 60–65 while a pipeline that made the **agent** judge each abstract and kept
+**scripts** for computation reached the low 70s. The lesson is structural, not a
+trick: relevance against a research question is semantic; quote verification, counts,
+tiers, scores, ranks, ties and field mapping are mechanical and must be reproducible.
+SiftRank therefore:
+
+- makes the agent produce a small, fixed **judgement card** per record (semantic only);
+- computes everything else in `scripts/lit_screen.py` / `lit_output.py`;
+- generates a **proposed** result, never silently crossing into the final deliverable;
+- re-reads the committed result and the input in an independent `check`.
+
+The only escape hatch, when the agent has not judged some records, is a **lexical
+fallback** that labels everything `maybe` and marks the result `partial`. It never
+keeps or excludes without a semantic judgement.
+
+## 2. Input discovery and normalisation
+
+`prepare` recursively inventories `/input` (bounded depth; hidden dirs skipped) and
+loads JSON, JSONL/NDJSON, CSV/TSV, RIS, BibTeX, Markdown tables and TXT tables.
+Candidate records are not tied to one key: any list (or keyed map) whose items look
+like bibliographic records — a title/abstract, or an id plus DOI/year/authors/URL — is
+a candidate array. Alias arrays in the same file are collapsed by content signature;
+distinct arrays (e.g. per-query results or a duplicate-export list) are retained.
+Top-level keys that are not recognised are listed in `shape_report.json`; they are not
+silently dropped. `gold`/`expected`/`answer`/`whiteboard` fields are detected and
+reported as ignored.
+
+Records are normalised into title, abstract, authors, year, venue, DOI, PMID, PMCID,
+arXiv/OpenAlex/S2 ids, patent/family ids, URL, type, keywords, language, source,
+queries, query id, trial-registration ids and a conservative `kind`
+(primary/preprint/review/protocol/patent/retracted/editorial/unknown). Original ids are
+preserved in `id`; the deterministic working id is `rid` (`R001`…). Unknown scalar
+fields are kept under `extra`; nothing is filled from memory.
+
+PDF files are listed but not OCR-parsed by the deterministic parser. If the only
+candidate source is PDF, the result is `partial` with an explicit reason, not a
+fabricated empty/complete result. (The runtime's PDF text tool can be used by the
+agent, but the current intake does not ingest arbitrary extracted prose.)
+
+## 3. Criteria extraction and requiredness
+
+Structured criteria are taken from explicit inclusion/exclusion keys, a combined
+`criteria` container, PICO fields, and timeframe/study-type/language fields. Missing
+inclusion criteria yield one synthetic holistic criterion `I1` built from the research
+question; the agent then uses holistic mode. Free text in `annotation_standard` /
+`codebook` / `labeling_guide` is shown to the agent as normative guidance, but the
+script does not pretend to parse every nuance into machine rules.
+
+Each criterion gets a stable id (`I*` inclusion, `E*` exclusion, with their own ids kept
+when supplied), a facet inferred from explicit fields or lexical cues
+(population/object/intervention/method/outcome/study_type/time/context), and a
+required flag:
+
+- explicit `required`/`mandatory`/`hard` wins;
+- "optional"/"preferred"/"优先"/"可选" → not required;
+- hard facts (object, population, intervention, method, study type, relevance) default
+  to required; outcome/comparison/time/context default to background evidence;
+- an explicit year range is a hard time criterion;
+- exclusion criteria are hard exclusions (an E `yes` excludes when verified);
+- if nothing in inclusion is required, a gate-like criterion is promoted;
+- a standalone timeframe is not duplicated if an inclusion criterion already states the
+  date range.
+
+Requiredness only controls the gate. All criteria still appear in `criteria_hits`, and
+soft unknowns are reported (`soft_unknown`) rather than silently ignored.
+
+## 4. Verdicts, quotes and evidence strength
+
+Three-valued verdicts (`yes`/`no`/`unknown`) are normalised from booleans, `match`/
+`mismatch`, numbers etc. `unknown` is never treated as `no`. For an E criterion, `yes`
+means the exclusion condition applies. A quote is verified by exact contiguous substring
+match after whitespace collapse and case folding; field hints are preferred, but the
+script searches title, abstract, body/full-text extras, authors, year, venue, type, DOI,
+URL, keywords, source and extra metadata. Non-contiguous quotes (ellipsis) are rejected;
+there is no fuzzy "repair". Unverified quotes remain visible with `verified: false` and
+are never counted as evidence. A required criterion passes only with `yes` + a verified
+quote attached to it.
+
+Evidence strength is derived from the verified quotes that support the decision and
+**capped** by what is actually verified: strong needs ≥2 supporting verified quotes;
+moderate needs ≥1; a keep with no verified abstract/body quote is capped at weak.
+The agent may lower a strength, not raise it above the verified cap. This prevents
+"confidently written" cards from outrunning the evidence.
+
+## 5. Tier / label decision order (implemented in `derive_record_decision`)
+
+1. **Rule exclusion**: E criterion `yes` with verified quote; a required hard-facet
+   inclusion criterion (`object`, `population`, `intervention`, `method`, `relevance`,
+   `time`) `no` with verified quote; or a verified retracted/editorial record type.
+   Study type is deliberately *not* an auto-exclusion facet: a review can be background.
+2. **Lexical fallback**: pending (never keep/exclude).
+3. **Agent exclusion**: requires a verified quote; an unverified exclude is downgraded
+   to pending (fail-closed).
+4. **Unverified exclusion claim / required non-hard contradiction / blocking
+   `no`**: pending.
+5. **Review as background**: a review under a primary-study question with a verified
+   abstract/body quote, moderate+ evidence and confidence ≥0.5 is kept at
+   `C_background`, even though it fails the primary-design gate. Under a synthesis
+   question it is not treated as background and can be `A_core`.
+6. **Keep**: all required inclusion criteria verified, abstract present, verified
+   abstract/body quote, effective strength ≥ moderate, confidence ≥ 0.5, relevance not
+   unknown/irrelevant. Tier is:
+   - `A_core`: direct, primary/preprint (or review under a synthesis question), not a
+     protocol; protocol → `B_method`.
+   - `B_method`: indirect, or protocol.
+   - `C_background`: background, or review under a primary-study question.
+7. **Otherwise pending** (`E_pending`) with a reason code; `label=maybe`.
+8. **Duplicates** are overridden to `label=duplicate`, `tier=V_duplicate`, with
+   `duplicate_of` pointing to the canonical record; their own judgement is preferred as
+   the canonical donor only if the canonical has none. Every input row remains; groups
+   never lose members.
+
+Tier priority is `A_core > B_method > C_background > E_pending`; excluded (`D`) and
+duplicates (`V`) are not ranked. `counts.unique_studies` counts distinct study units
+among retained canonical works; `unique_studies_all` includes excluded canonical works.
+
+## 6. Ranking formula
+
+Only keep/maybe canonical records are ranked. Within a tier:
+
+```
+score = 100 × Σ w_i × part_i
+
+weights (sum 1.0, assets/config.json):
+  criteria_coverage 0.28   verified required inclusion coverage
+  relevance         0.17   direct 1.00 / indirect 0.55 / background 0.25 / unknown 0.10
+  evidence          0.16   strong 1.00 / moderate 0.75 / weak 0.40 / none 0
+  design            0.12   primary 1.00 / preprint 0.88 / patent 0.80 / protocol 0.55 /
+                           review 0.45 (1.00 under a synthesis question) / other 0.25
+  time              0.08   time criterion yes 1.0 / unknown 0.4 / no 0; no time criterion:
+                           0.75 if year present, 0.5 if missing
+  metadata          0.06   title .25, abstract .25, authors .15, year .15, venue .10, id/url .10
+  confidence        0.07   agent confidence (fallback 0.3)
+  verification      0.06   verified quotes / all claimed quotes (0.5 if none)
+```
+
+`criteria_coverage` is the mean over required inclusion criteria of 1.0 for a verified
+`yes`, 0.65 for an unverified `yes`, 0 otherwise; it is 1.0/0.5/0 for keep/maybe/other
+when there are no criteria (holistic mode). `design` uses the agent's study type when
+given, else the normalised record kind. The score is only a **within-tier** ordering
+device; the tier is the primary key. That guarantees a keyword-dense review or title
+trap can never leapfrog a directly relevant core study, regardless of weights.
+
+Order:
+`tier_priority ascending → score descending → year descending → normalised title
+ascending → rid ascending`. Every tie-break key is explicit and deterministic; no
+reliance on input order or an unstable sort. Consecutive equal (tier, score) records get
+a `tie_group` id. `top_k` is the first k of the ranked keep/maybe list. If the record at
+rank k and rank k+1 share tier+score, `boundary_tie=true` and `top_k_tied_extra` lists
+the equal-score records beyond k; `expanded_top_k_if_ties_included` is in counts. k is
+read from case/task (`k`, `top_k`, `topk`, …; not `review_k`) and defaults to 10; if
+fewer records are ranked, `k_shortfall` is reported honestly.
+
+Stability audit: 8 deterministic weight perturbations (+20% / −15% alternating,
+renormalised) recompute within-tier scores and compare top-k set/top-1. It reports how many variants
+preserve them; it never changes tiers or deletes evidence. This is a sensitivity check,
+not an accuracy estimate.
+
+## 7. Duplicate / version / companion rules
+
+Union-find over the deterministic working ids; only high-confidence evidence merges:
+
+- exact normalised DOI, PMID, PMCID, arXiv id, OpenAlex id, S2 id, patent id → duplicate;
+  shared patent family → `patent_family`;
+- identical normalised title (≥20 chars) with overlapping first-author surname or
+  abstract similarity ≥0.6 (or both author-less and year-close) → duplicate;
+- near-identical title (≥0.92, ≥25 chars) **with author overlap** → duplicate;
+- preprint ↔ published with title similarity ≥0.86, author overlap, year difference ≤2
+  → `preprint_version`;
+- shared trial registration (NCT/ISRCTN/ACTRN/ChiCTR/EUDRACT/jRCT/…), explicit
+  `linked_report`/`companion_of`, or companion wording + similar title + shared author
+  → **companion link**, not a merge; companions share a study unit;
+- high but not conclusive similarity (≥0.96 with year-close, or ≥0.86 with same author)
+  → `review_links` for a human/agent decision, not an automatic merge.
+
+Canonical selection prefers the formal published/article type over preprint, then
+metadata completeness, explicit canonical flag, newest year and deterministic order.
+Every member keeps its input id; duplicates are `label=duplicate`, `tier=V_duplicate`
+and never ranked. `metadata_conflicts` inside a cluster are reported (year/title/venue/
+first-author/DOI differences); the canonical values are kept and all member values are
+preserved in the group. `links.json` can confirm a `duplicate`/`version` (merge),
+`companion` (link study units only) or `different` (suppress a review link). Judgement
+cards may also carry `duplicate_of`/`relation`.
+
+## 8. Conflict handling
+
+When a record has input opinions mapping to both include-like and exclude-like labels,
+the script records an `opinion_conflict` with both sides. It is resolved by evidence only
+when the record's own effective decision is keep/exclude, evidence is strong/moderate,
+confidence ≥0.65, and (for keep) a verified abstract/body quote exists. Otherwise the
+record becomes `E_pending` and enters the review queue (`escalated_to_human_review`).
+Input opinions are never copied as gold; they are fixtures/annotations. The output keeps
+both opinions, the adjudication, and the basis quote for resolved cases.
+
+## 9. Counts and conservation identities
+
+- `records_total = unique_works + duplicate_records`
+- `unique_works = keep + maybe + exclude` (canonical works); and
+  `records_total = unique_works + duplicate_records = keep + maybe + exclude + duplicate`
+- `unique_studies` counts distinct study units among retained (keep+maybe) canonical
+  works; `unique_studies_all` includes excluded canonical works.
+- `ranked` = keep+maybe canonical records; `top_k_returned = min(k, ranked)`;
+  `counts.duplicate` equals `duplicate_records`; per-tier counts (`core`, `method`,
+  `background`, `pending`) are canonical counts.
+- `quotes_total = quotes_verified + quotes_unverified`; per-record verified/unverified
+  counts are also present.
+
+`check` recomputes these from `result.json` and the input and treats a mismatch as an
+error. This is the conservation guarantee: no input row is silently dropped, no
+duplicate occupies a ranking slot, and no count is merely asserted.
+
+## 10. Output contract
+
+The contract can be a dict of fields/types, a list of fields, a JSON Schema
+(`properties`/`required`), or nested (`result_json.required_fields`, etc.). The script
+collects the field names recursively, maps each by exact name → alias → semantic
+heuristic → fallback, coerces the requested type, honours status enums, and writes any
+contract-named report file. It never claims a mapping is better than it is: each field
+is recorded in `contract_report.json` with source/quality, and unknown fields are marked
+`unresolved` (status becomes partial until the agent supplies an override). The agent
+owns the final decision about contract shape; `contract_overrides.json` is the
+non-destructive way to supply content, and direct edits to `result.json` are allowed as
+long as the canonical fields remain for `check`.
+
+## 11. Metrics boundary and evaluation
+
+No precision@k, recall@k or nDCG is reported because the snapshot is finite and no
+complete, independent gold set is supplied. If a future case provides a **complete**
+gold set, the appropriate computation would be P@k, recall@k, nDCG@k (with the gain
+definition and tie handling stated) only on that gold; a partial gold must not be called
+recall. Local synthetic A/B in `scripts/selftest.py` is explicitly an illustration, not
+an official baseline or score. In this submission the platform runs the official
+base/skill comparison itself; participants must not invent benchmark numbers.
+
+## 12. Relation to established practice / sources
+
+- PRISMA 2020 reporting and flow — Page et al., BMJ 2021;372:n71
+  <https://www.bmj.com/content/372/bmj.n71>; explanation n160
+  <https://www.bmj.com/content/372/bmj.n160>.
+- Eligibility criteria / PICO — Cochrane Handbook Ch. 3
+  <https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-03>;
+  searching & selecting Ch. 4 <https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-04>.
+  Title/abstract screening is intentionally over-inclusive; hard exclusion at
+  title/abstract risks recall (Cochrane §4.6; MECIR C39–C42).
+- Deduplication beyond exact identifiers — Bramer et al., J Med Libr Assoc
+  2016;104(3):240–243 <https://pmc.ncbi.nlm.nih.gov/articles/PMC4915647/>.
+- Include/exclude/maybe and conflict resolution — Rayyan help
+  <https://help.rayyan.ai/hc/en-us/articles/45703234075281-How-to-Screen-References-in-Rayyan>.
+- Prioritisation is not automatic inclusion — ASReview, Nature Machine Intelligence
+  2021 <https://www.nature.com/articles/s42256-020-00287-7>.
+- LLM screening has real sensitivity/specificity trade-offs and prompt/model
+  sensitivity — Dennstädt et al., Systematic Reviews 2024
+  <https://pmc.ncbi.nlm.nih.gov/articles/PMC11180407/>; Khraisha et al., Res Synth
+  Methods 2024 <https://doi.org/10.1002/jrsm.1715>.
+- Inter-rater agreement would be Cohen's kappa (Cohen 1960; Landis & Koch 1977;
+  Hallgren 2012 <https://pmc.ncbi.nlm.nih.gov/articles/PMC3402032/>). SiftRank does not
+  report kappa because it has one LLM rater and no independent human rater.
+- Ranking/tie and IR metrics — Järvelin & Kekäläinen 2002
+  <https://doi.org/10.1145/582415.582418>; trec_eval
+  <https://github.com/usnistgov/trec_eval>; scikit-learn nDCG
+  <https://scikit-learn.org/stable/modules/generated/sklearn.metrics.ndcg_score.html>;
+  deterministic total order (PostgreSQL ORDER BY / Python sort stability).
+- Retraction handling — Cochrane policy <https://www.cochranelibrary.com/cdsr/editorial-policies/problematic-studies-implementation-guidance>;
+  Crossref Retraction Watch <https://crossref.org/blog/retraction-watch-retractions-now-in-the-crossref-api>.
+
+## 13. Known limitations
+
+- No live search, no global recall, no full-text verification; screening is only over
+  the supplied title/abstract/metadata (and any supplied body text).
+- Single LLM rater; no dual screening, no kappa, no human-confirmed gold. Input
+  opinions are fixtures, not independent labels.
+- Heuristic criteria extraction and facet/requiredness inference; an unusual schema or
+  prose-only criteria may need agent overrides (the shape report says what was seen).
+- Thresholds (title similarity 0.92/0.86, year windows, confidence 0.5/0.65) are fixed
+  a priori; they are documented and conservative, not tuned to the hidden cases.
+- Weights are fixed a priori and only perturbed for sensitivity; they are not learned
+  from gold. With a labelled development set one could calibrate, but that would need a
+  held-out evaluation to avoid self-confirmation.
+- PDF-only candidate sets are not parsed; agent must use the provided PDF tool and the
+  result must stay honest about the limitation.
+- Contract binding covers common forms but cannot know an arbitrary semantic contract;
+  unresolved fields are flagged for the agent, never silently invented.

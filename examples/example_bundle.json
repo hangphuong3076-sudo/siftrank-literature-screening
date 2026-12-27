@@ -1,0 +1,1502 @@
+{
+  "schema": "siftrank-example-bundle/1",
+  "notice": "SYNTHETIC ILLUSTRATIONS ONLY. No record here is an official case, official answer, real author, real journal or real DOI (all DOIs start with 10.5555/). The binder labels/opinions are likewise synthetic fixtures. Do not cite these as real papers or as benchmark results.",
+  "copyright": "CC0 / MIT — free to reuse for testing.",
+  "cases": [
+    {
+      "name": "main_exercise_t2d",
+      "description": "18-record synthetic snapshot: direct evidence, review, title trap, preprint/published pair, exact duplicate export, companion report, conflicting opinions, missing abstract, missing year, protocol, in-vitro and intervention-mismatch records. All 10.5555 DOIs and author names are fictitious.",
+      "case": {
+        "case_id": "SYNTH-EXERCISE-T2D-01",
+        "title": "Synthetic fixture for SiftRank local tests (NOT an official case)",
+        "research_question": "In adults with type 2 diabetes, does a structured exercise programme improve HbA1c compared with usual care? (primary comparative studies, 2018-2024)",
+        "timeframe": "2018-2024",
+        "k": 4,
+        "inclusion_criteria": [
+          "Adults with type 2 diabetes",
+          "Structured exercise programme (aerobic, resistance, or combined)",
+          "Reports HbA1c change",
+          "Original comparative study (randomized trial, cohort, or controlled trial); systematic or narrative reviews are background",
+          "Published 2018-2024"
+        ],
+        "exclusion_criteria": [
+          "Type 1 diabetes or gestational diabetes only",
+          "Non-human or in-vitro study"
+        ],
+        "queries": [
+          {
+            "query_id": "Q1",
+            "query": "type 2 diabetes structured exercise HbA1c randomized trial",
+            "database": "SyntheticDB",
+            "result_count": 7
+          },
+          {
+            "query_id": "Q2",
+            "query": "exercise training type 2 diabetes HbA1c review",
+            "database": "SyntheticDB",
+            "result_count": 2
+          },
+          {
+            "query_id": "Q3",
+            "query": "exercise HbA1c type 2 diabetes 2018-2024",
+            "database": "SecondDB",
+            "result_count": 1
+          }
+        ],
+        "output_contract": {
+          "result_json": {
+            "required_fields": [
+              "case_id",
+              "status",
+              "research_question",
+              "scope",
+              "criteria",
+              "screening_results",
+              "ranked_candidates",
+              "top_k",
+              "k",
+              "duplicates",
+              "conflicts",
+              "review_queue",
+              "evidence",
+              "counts",
+              "uncertainties",
+              "limitations",
+              "method"
+            ]
+          },
+          "report_file": "screening-report.md",
+          "status_enum": [
+            "answered",
+            "partial",
+            "insufficient_evidence",
+            "missing_input"
+          ]
+        },
+        "candidates": [
+          {
+            "id": "S01",
+            "title": "Structured aerobic and resistance exercise improves HbA1c in adults with type 2 diabetes: a randomized controlled trial",
+            "abstract": "In this randomized controlled trial, we randomly assigned 180 adults with type 2 diabetes to a 16-week structured combined aerobic and resistance exercise programme or usual care. The structured combined aerobic and resistance exercise programme was supervised twice weekly. HbA1c decreased by 0.9 percentage points at 16 weeks in the exercise group compared with usual care (p<0.001). No participants with type 1 diabetes were enrolled. Adverse events were minor.",
+            "authors": [
+              "Alpha A.",
+              "Beta B."
+            ],
+            "year": 2021,
+            "venue": "Synthetic Journal of Endocrinology",
+            "doi": "10.5555/synth.2021.001",
+            "type": "journal-article",
+            "source": "SyntheticDB",
+            "query": "Q1"
+          },
+          {
+            "id": "S02",
+            "title": "Exercise training in type 2 diabetes: a systematic review and meta-analysis of randomized trials",
+            "abstract": "This systematic review and meta-analysis included 22 randomized trials of exercise training in adults with type 2 diabetes. Structured aerobic and resistance exercise was associated with a mean reduction in HbA1c of 0.6 percentage points. The quality of evidence was moderate.",
+            "authors": [
+              "Gamma C."
+            ],
+            "year": 2020,
+            "venue": "Synthetic Reviews in Endocrinology",
+            "doi": "10.5555/synth.2020.002",
+            "type": "review",
+            "source": "SyntheticDB",
+            "query": "Q2"
+          },
+          {
+            "id": "S03",
+            "title": "High-intensity interval exercise in adults with type 1 diabetes: a randomized trial",
+            "abstract": "We conducted a randomized trial of high-intensity interval exercise in 64 adults with type 1 diabetes. HbA1c did not differ between groups at 12 weeks. All participants had type 1 diabetes.",
+            "authors": [
+              "Delta H."
+            ],
+            "year": 2020,
+            "venue": "Synthetic Journal of Endocrinology",
+            "doi": "10.5555/synth.2020.003",
+            "type": "journal-article",
+            "source": "SyntheticDB",
+            "query": "Q1"
+          },
+          {
+            "id": "S04",
+            "title": "Structured exercise and HbA1c in adults with type 2 diabetes: the EXERCISE-T2D randomized trial",
+            "abstract": "In the EXERCISE-T2D randomized trial, 140 adults with type 2 diabetes were assigned to a 12-week structured aerobic exercise programme or usual care. The structured aerobic exercise programme reduced HbA1c by 0.7 percentage points. No participants with type 1 diabetes were included.",
+            "authors": [
+              "Epsilon D.",
+              "Zeta E."
+            ],
+            "year": 2021,
+            "venue": "bioRxiv",
+            "doi": "10.1101/2021.01.01.000001",
+            "type": "preprint",
+            "source": "PreprintDB",
+            "query": "Q1"
+          },
+          {
+            "id": "S05",
+            "title": "Structured exercise and HbA1c in adults with type 2 diabetes: the EXERCISE-T2D randomized trial",
+            "abstract": "In the EXERCISE-T2D randomized trial, 140 adults with type 2 diabetes were assigned to a 12-week structured aerobic exercise programme or usual care. The structured aerobic exercise programme reduced HbA1c by 0.7 percentage points. No participants with type 1 diabetes were included.",
+            "authors": [
+              "Epsilon D.",
+              "Zeta E."
+            ],
+            "year": 2022,
+            "venue": "Synthetic Journal of Diabetes",
+            "doi": "10.5555/synth.2022.005",
+            "type": "journal-article",
+            "source": "SyntheticDB",
+            "query": "Q1"
+          },
+          {
+            "id": "S06",
+            "title": "Structured exercise for chronic low back pain: a randomized controlled trial",
+            "abstract": "In this randomized controlled trial, 200 adults with chronic low back pain received a 12-week structured exercise programme or usual care. Pain scores improved by 1.5 points. HbA1c was not measured and no participants had diabetes.",
+            "authors": [
+              "Eta I."
+            ],
+            "year": 2021,
+            "venue": "Synthetic Journal of Pain",
+            "doi": "10.5555/synth.2021.006",
+            "type": "journal-article",
+            "source": "SyntheticDB",
+            "query": "Q1"
+          },
+          {
+            "id": "S07",
+            "title": "Effect of a 12-week walking programme on glycaemic control in older adults with type 2 diabetes: a controlled trial",
+            "abstract": "A controlled trial in 90 older adults with type 2 diabetes compared a 12-week structured walking programme with usual care. HbA1c improved by 0.5 percentage points.",
+            "authors": [
+              "Theta J."
+            ],
+            "year": 2017,
+            "venue": "Synthetic Journal of Gerontology",
+            "doi": "10.5555/synth.2017.007",
+            "type": "journal-article",
+            "source": "SyntheticDB",
+            "query": "Q1"
+          },
+          {
+            "id": "S08",
+            "title": "Resistance training and HbA1c in type 2 diabetes: a randomized trial",
+            "abstract": "",
+            "authors": [
+              "Iota K."
+            ],
+            "year": 2022,
+            "venue": "Synthetic Journal of Diabetes",
+            "doi": "10.5555/synth.2022.008",
+            "type": "journal-article",
+            "source": "SyntheticDB",
+            "query": "Q1"
+          },
+          {
+            "id": "S09",
+            "title": "Aerobic exercise and glycaemic control in adults with type 2 diabetes: a narrative review",
+            "abstract": "This narrative review summarises studies of aerobic exercise and glycaemic control in adults with type 2 diabetes. It discusses HbA1c outcomes and future research needs.",
+            "authors": [
+              "Kappa L."
+            ],
+            "year": 2019,
+            "venue": "Synthetic Reviews in Endocrinology",
+            "doi": "10.5555/synth.2019.009",
+            "type": "review",
+            "source": "SyntheticDB",
+            "query": "Q2"
+          },
+          {
+            "id": "S10",
+            "title": "Structured exercise for adults with type 2 diabetes: study protocol for a randomized trial",
+            "abstract": "This study protocol describes a planned randomized trial of a 12-week structured exercise programme in 120 adults with type 2 diabetes. The primary outcome will be HbA1c change. Recruitment has not started.",
+            "authors": [
+              "Lambda M."
+            ],
+            "year": 2023,
+            "venue": "Synthetic Trials",
+            "doi": "10.5555/synth.2023.010",
+            "type": "protocol",
+            "source": "SyntheticDB",
+            "query": "Q1"
+          },
+          {
+            "id": "S11",
+            "title": "Structured aerobic and resistance exercise improves HbA1c in adults with type 2 diabetes: a randomized controlled trial [database export]",
+            "abstract": "In this randomized controlled trial, we randomly assigned 180 adults with type 2 diabetes to a 16-week structured combined aerobic and resistance exercise programme or usual care. The structured combined aerobic and resistance exercise programme was supervised twice weekly. HbA1c decreased by 0.9 percentage points at 16 weeks in the exercise group compared with usual care (p<0.001). No participants with type 1 diabetes were enrolled. Adverse events were minor.",
+            "authors": [
+              "Alpha A.",
+              "Beta B."
+            ],
+            "year": 2021,
+            "venue": "Synthetic Journal of Endocrinology",
+            "doi": "10.5555/synth.2021.001",
+            "type": "journal-article",
+            "source": "SecondDB",
+            "query": "Q3"
+          },
+          {
+            "id": "S12",
+            "title": "Dietary counselling and HbA1c in adults with type 2 diabetes: a randomized trial",
+            "abstract": "In this randomized trial, 160 adults with type 2 diabetes received 12 weeks of dietary counselling or usual care. HbA1c decreased by 0.4 percentage points. No exercise intervention was provided.",
+            "authors": [
+              "Mu N."
+            ],
+            "year": 2022,
+            "venue": "Synthetic Journal of Diabetes",
+            "doi": "10.5555/synth.2022.012",
+            "type": "journal-article",
+            "source": "SyntheticDB",
+            "query": "Q1"
+          },
+          {
+            "id": "S13",
+            "title": "Structured exercise in adults with type 2 diabetes: secondary analysis of the EXERCISE-D randomized trial",
+            "abstract": "This secondary analysis of the EXERCISE-D randomized trial examined HbA1c change among 150 adults with type 2 diabetes who received a 12-week structured aerobic exercise programme or usual care. HbA1c decreased by 0.6 percentage points in the exercise group. No participants with type 1 diabetes were included. Trial registration NCT01234567.",
+            "authors": [
+              "Nu O.",
+              "Xi P."
+            ],
+            "year": 2023,
+            "venue": "Synthetic Journal of Diabetes",
+            "doi": "10.5555/synth.2023.013",
+            "type": "journal-article",
+            "source": "SyntheticDB",
+            "query": "Q1"
+          },
+          {
+            "id": "S14",
+            "title": "Structured exercise in adults with type 2 diabetes: main results of the EXERCISE-D randomized trial",
+            "abstract": "The EXERCISE-D randomized trial assigned 300 adults with type 2 diabetes to a 12-week structured aerobic exercise programme or usual care. HbA1c decreased by 0.8 percentage points in the exercise group. No participants had type 1 diabetes. Trial registration NCT01234567.",
+            "authors": [
+              "Nu O.",
+              "Xi P."
+            ],
+            "year": 2022,
+            "venue": "Synthetic Journal of Diabetes",
+            "doi": "10.5555/synth.2022.014",
+            "type": "journal-article",
+            "source": "SyntheticDB",
+            "query": "Q1"
+          },
+          {
+            "id": "S15",
+            "title": "Exercise and HbA1c in adults with type 2 diabetes: a randomized controlled trial",
+            "abstract": "In this randomized controlled trial, 150 adults with type 2 diabetes were assigned to a 16-week structured aerobic and resistance exercise programme or usual care. HbA1c decreased by 0.8 percentage points. No participants had type 1 diabetes.",
+            "authors": [
+              "Omicron Q."
+            ],
+            "year": 2022,
+            "venue": "Synthetic Journal of Diabetes",
+            "doi": "10.5555/synth.2022.015",
+            "type": "journal-article",
+            "source": "SyntheticDB",
+            "query": "Q1",
+            "opinions": [
+              {
+                "reviewer": "reviewer_A",
+                "label": "include"
+              },
+              {
+                "reviewer": "reviewer_B",
+                "label": "exclude",
+                "reason": "Claims the population differs (input fixture, not gold)"
+              }
+            ]
+          },
+          {
+            "id": "S16",
+            "title": "Structured water-based exercise and HbA1c in adults with type 2 diabetes: a controlled trial",
+            "abstract": "In a controlled trial, 70 adults with type 2 diabetes completed a 12-week structured water-based exercise programme or usual care. HbA1c decreased by 0.5 percentage points.",
+            "authors": [
+              "Pi R."
+            ],
+            "year": null,
+            "venue": "Synthetic Journal of Diabetes",
+            "doi": "10.5555/synth.noyear.016",
+            "type": "journal-article",
+            "source": "SyntheticDB",
+            "query": "Q1"
+          },
+          {
+            "id": "S17",
+            "title": "Structured exercise-like mechanical loading in type 2 diabetes muscle cells: an in vitro study",
+            "abstract": "This in vitro study applied mechanical loading to cultured muscle cells from donors with type 2 diabetes. HbA1c was not assessed. No human participants were recruited.",
+            "authors": [
+              "Rho S."
+            ],
+            "year": 2021,
+            "venue": "Synthetic Journal of Cellular Metabolism",
+            "doi": "10.5555/synth.2021.017",
+            "type": "journal-article",
+            "source": "SyntheticDB",
+            "query": "Q1"
+          },
+          {
+            "id": "S18",
+            "title": "Metformin and HbA1c in adults with type 2 diabetes: a randomized trial",
+            "abstract": "In this randomized trial, 220 adults with type 2 diabetes received metformin or placebo for 24 weeks. HbA1c decreased by 0.6 percentage points. No structured exercise programme was provided.",
+            "authors": [
+              "Sigma T."
+            ],
+            "year": 2021,
+            "venue": "Synthetic Journal of Diabetes",
+            "doi": "10.5555/synth.2021.018",
+            "type": "journal-article",
+            "source": "SyntheticDB",
+            "query": "Q1"
+          }
+        ],
+        "fixture_note": "All records, authors, journals and DOIs (10.5555/...) are fictitious and exist only to test the Skill. Not an official case or answer."
+      },
+      "judgments": {
+        "case_id": "SYNTH-EXERCISE-T2D-01",
+        "records": [
+          {
+            "id": "S01",
+            "verdicts": {
+              "I1": "yes",
+              "I2": "yes",
+              "I3": "yes",
+              "I4": "yes",
+              "I5": "yes",
+              "E1": "no",
+              "E2": "no"
+            },
+            "quotes": {
+              "I1": "adults with type 2 diabetes",
+              "I2": "structured combined aerobic and resistance exercise programme",
+              "I3": "HbA1c decreased by 0.9 percentage points",
+              "I4": "randomized controlled trial",
+              "I5": "2021",
+              "E1": "No participants with type 1 diabetes were enrolled."
+            },
+            "label": "keep",
+            "relevance": "direct",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.92,
+            "reason": "Randomized controlled trial in the target population with a structured combined exercise programme and an HbA1c outcome."
+          },
+          {
+            "id": "S02",
+            "verdicts": {
+              "I1": "yes",
+              "I2": "yes",
+              "I3": "yes",
+              "I4": "no",
+              "I5": "yes",
+              "E1": "no",
+              "E2": "no"
+            },
+            "quotes": {
+              "I1": "adults with type 2 diabetes",
+              "I2": "Structured aerobic and resistance exercise",
+              "I3": "mean reduction in HbA1c of 0.6 percentage points",
+              "I4": "systematic review and meta-analysis",
+              "I5": "2020",
+              "E1": "adults with type 2 diabetes"
+            },
+            "label": "keep",
+            "relevance": "background",
+            "study_type": "review",
+            "evidence_strength": "moderate",
+            "confidence": 0.86,
+            "reason": "Systematic review; relevant background, not an original comparative study, so ranked below primary evidence."
+          },
+          {
+            "id": "S03",
+            "verdicts": {
+              "I1": "no",
+              "I2": "yes",
+              "I3": "yes",
+              "I4": "yes",
+              "I5": "yes",
+              "E1": "yes",
+              "E2": "no"
+            },
+            "quotes": {
+              "I1": "adults with type 1 diabetes",
+              "I2": "high-intensity interval exercise",
+              "I3": "HbA1c did not differ between groups at 12 weeks",
+              "I4": "randomized trial",
+              "I5": "2020",
+              "E1": "All participants had type 1 diabetes."
+            },
+            "label": "exclude",
+            "relevance": "irrelevant",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.95,
+            "reason": "Population is type 1 diabetes only; exclusion E1 applies."
+          },
+          {
+            "id": "S04",
+            "verdicts": {
+              "I1": "yes",
+              "I2": "yes",
+              "I3": "yes",
+              "I4": "yes",
+              "I5": "yes",
+              "E1": "no",
+              "E2": "no"
+            },
+            "quotes": {
+              "I1": "adults with type 2 diabetes",
+              "I2": "structured aerobic exercise programme",
+              "I3": "reduced HbA1c by 0.7 percentage points",
+              "I4": "randomized trial",
+              "I5": "2021",
+              "E1": "No participants with type 1 diabetes were included."
+            },
+            "label": "keep",
+            "relevance": "direct",
+            "study_type": "preprint",
+            "evidence_strength": "strong",
+            "confidence": 0.9,
+            "reason": "Preprint version of the EXERCISE-T2D trial; merged with the published version."
+          },
+          {
+            "id": "S05",
+            "verdicts": {
+              "I1": "yes",
+              "I2": "yes",
+              "I3": "yes",
+              "I4": "yes",
+              "I5": "yes",
+              "E1": "no",
+              "E2": "no"
+            },
+            "quotes": {
+              "I1": "adults with type 2 diabetes",
+              "I2": "structured aerobic exercise programme",
+              "I3": "reduced HbA1c by 0.7 percentage points",
+              "I4": "randomized trial",
+              "I5": "2022",
+              "E1": "No participants with type 1 diabetes were included."
+            },
+            "label": "keep",
+            "relevance": "direct",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.9,
+            "reason": "Published report of the EXERCISE-T2D randomized trial; canonical version."
+          },
+          {
+            "id": "S06",
+            "verdicts": {
+              "I1": "no",
+              "I2": "yes",
+              "I3": "no",
+              "I4": "yes",
+              "I5": "yes",
+              "E1": "no",
+              "E2": "no"
+            },
+            "quotes": {
+              "I1": "adults with chronic low back pain",
+              "I2": "structured exercise programme",
+              "I3": "HbA1c was not measured",
+              "I4": "randomized controlled trial",
+              "I5": "2021"
+            },
+            "label": "exclude",
+            "relevance": "irrelevant",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.94,
+            "reason": "Title keyword trap: exercise is present but the population is chronic low back pain and HbA1c was not measured."
+          },
+          {
+            "id": "S07",
+            "verdicts": {
+              "I1": "yes",
+              "I2": "yes",
+              "I3": "yes",
+              "I4": "yes",
+              "I5": "no",
+              "E1": "no",
+              "E2": "no"
+            },
+            "quotes": {
+              "I1": "older adults with type 2 diabetes",
+              "I2": "structured walking programme",
+              "I3": "HbA1c improved by 0.5 percentage points",
+              "I4": "controlled trial",
+              "I5": "2017"
+            },
+            "label": "exclude",
+            "relevance": "irrelevant",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.88,
+            "reason": "Published 2017, outside the required 2018-2024 window."
+          },
+          {
+            "id": "S08",
+            "verdicts": {
+              "I1": "unknown",
+              "I2": "unknown",
+              "I3": "unknown",
+              "I4": "unknown",
+              "I5": "yes",
+              "E1": "unknown",
+              "E2": "unknown"
+            },
+            "quotes": {
+              "I5": "2022"
+            },
+            "label": "maybe",
+            "relevance": "direct",
+            "study_type": "unknown",
+            "evidence_strength": "none",
+            "confidence": 0.45,
+            "reason": "No abstract in the snapshot; title alone cannot establish relevance or design."
+          },
+          {
+            "id": "S09",
+            "verdicts": {
+              "I1": "yes",
+              "I2": "yes",
+              "I3": "unknown",
+              "I4": "no",
+              "I5": "yes",
+              "E1": "no",
+              "E2": "no"
+            },
+            "quotes": {
+              "I1": "adults with type 2 diabetes",
+              "I2": "aerobic exercise",
+              "I4": "narrative review",
+              "I5": "2019"
+            },
+            "label": "keep",
+            "relevance": "background",
+            "study_type": "review",
+            "evidence_strength": "moderate",
+            "confidence": 0.8,
+            "reason": "Narrative review that discusses HbA1c; background only, no original comparative results."
+          },
+          {
+            "id": "S10",
+            "verdicts": {
+              "I1": "yes",
+              "I2": "yes",
+              "I3": "unknown",
+              "I4": "no",
+              "I5": "yes",
+              "E1": "no",
+              "E2": "no"
+            },
+            "quotes": {
+              "I1": "adults with type 2 diabetes",
+              "I2": "structured exercise programme",
+              "I4": "study protocol",
+              "I5": "2023"
+            },
+            "label": "maybe",
+            "relevance": "background",
+            "study_type": "protocol",
+            "evidence_strength": "weak",
+            "confidence": 0.7,
+            "reason": "Study protocol, not results; no outcome data yet."
+          },
+          {
+            "id": "S12",
+            "verdicts": {
+              "I1": "yes",
+              "I2": "no",
+              "I3": "yes",
+              "I4": "yes",
+              "I5": "yes",
+              "E1": "no",
+              "E2": "no"
+            },
+            "quotes": {
+              "I1": "adults with type 2 diabetes",
+              "I2": "No exercise intervention was provided.",
+              "I3": "HbA1c decreased by 0.4 percentage points",
+              "I4": "randomized trial",
+              "I5": "2022"
+            },
+            "label": "exclude",
+            "relevance": "irrelevant",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.93,
+            "reason": "Intervention is dietary counselling; no exercise intervention was provided."
+          },
+          {
+            "id": "S13",
+            "verdicts": {
+              "I1": "yes",
+              "I2": "yes",
+              "I3": "yes",
+              "I4": "yes",
+              "I5": "yes",
+              "E1": "no",
+              "E2": "no"
+            },
+            "quotes": {
+              "I1": "adults with type 2 diabetes",
+              "I2": "structured aerobic exercise programme",
+              "I3": "HbA1c decreased by 0.6 percentage points",
+              "I4": "randomized trial",
+              "I5": "2023",
+              "E1": "No participants with type 1 diabetes were included."
+            },
+            "label": "keep",
+            "relevance": "direct",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.84,
+            "reason": "Secondary analysis of EXERCISE-D reporting HbA1c; same study unit as the main report."
+          },
+          {
+            "id": "S14",
+            "verdicts": {
+              "I1": "yes",
+              "I2": "yes",
+              "I3": "yes",
+              "I4": "yes",
+              "I5": "yes",
+              "E1": "no",
+              "E2": "no"
+            },
+            "quotes": {
+              "I1": "adults with type 2 diabetes",
+              "I2": "structured aerobic exercise programme",
+              "I3": "HbA1c decreased by 0.8 percentage points",
+              "I4": "randomized trial",
+              "I5": "2022",
+              "E1": "No participants had type 1 diabetes."
+            },
+            "label": "keep",
+            "relevance": "direct",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.9,
+            "reason": "Main report of the EXERCISE-D randomized trial; primary evidence."
+          },
+          {
+            "id": "S15",
+            "verdicts": {
+              "I1": "yes",
+              "I2": "yes",
+              "I3": "yes",
+              "I4": "yes",
+              "I5": "yes",
+              "E1": "no",
+              "E2": "no"
+            },
+            "quotes": {
+              "I1": "adults with type 2 diabetes",
+              "I2": "structured aerobic and resistance exercise programme",
+              "I3": "HbA1c decreased by 0.8 percentage points",
+              "I4": "randomized controlled trial",
+              "I5": "2022",
+              "E1": "No participants had type 1 diabetes."
+            },
+            "label": "keep",
+            "relevance": "direct",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.9,
+            "reason": "Randomized trial matches all criteria; the two differing reviewer opinions are input fixtures resolved by the abstract evidence."
+          },
+          {
+            "id": "S16",
+            "verdicts": {
+              "I1": "yes",
+              "I2": "yes",
+              "I3": "yes",
+              "I4": "yes",
+              "I5": "unknown",
+              "E1": "no",
+              "E2": "no"
+            },
+            "quotes": {
+              "I1": "adults with type 2 diabetes",
+              "I2": "structured water-based exercise programme",
+              "I3": "HbA1c decreased by 0.5 percentage points",
+              "I4": "controlled trial"
+            },
+            "label": "keep",
+            "relevance": "direct",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.8,
+            "reason": "Directly relevant trial but the publication year is missing, so the time-window criterion is unknown."
+          },
+          {
+            "id": "S17",
+            "verdicts": {
+              "I1": "no",
+              "I2": "no",
+              "I3": "no",
+              "I4": "no",
+              "I5": "yes",
+              "E1": "no",
+              "E2": "yes"
+            },
+            "quotes": {
+              "I1": "cultured muscle cells",
+              "I2": "mechanical loading",
+              "I3": "HbA1c was not assessed",
+              "I4": "in vitro study",
+              "I5": "2021",
+              "E2": "in vitro study"
+            },
+            "label": "exclude",
+            "relevance": "irrelevant",
+            "study_type": "other",
+            "evidence_strength": "strong",
+            "confidence": 0.95,
+            "reason": "In-vitro cell study; exclusion E2 applies."
+          },
+          {
+            "id": "S18",
+            "verdicts": {
+              "I1": "yes",
+              "I2": "no",
+              "I3": "yes",
+              "I4": "yes",
+              "I5": "yes",
+              "E1": "no",
+              "E2": "no"
+            },
+            "quotes": {
+              "I1": "adults with type 2 diabetes",
+              "I2": "No structured exercise programme was provided.",
+              "I3": "HbA1c decreased by 0.6 percentage points",
+              "I4": "randomized trial",
+              "I5": "2021"
+            },
+            "label": "exclude",
+            "relevance": "irrelevant",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.92,
+            "reason": "Metformin trial with no exercise programme; intervention criterion fails despite matching title words."
+          }
+        ]
+      },
+      "expect": {
+        "status_canonical": "complete",
+        "counts": {
+          "records_total": 18,
+          "unique_works": 16,
+          "duplicate_records": 2,
+          "unique_studies": 9,
+          "keep": 7,
+          "maybe": 3,
+          "exclude": 6
+        },
+        "top_k_ids": [
+          "R001",
+          "R015",
+          "R005",
+          "R014"
+        ],
+        "boundary_tie": false,
+        "duplicate_pairs": [
+          [
+            "R001",
+            "R011"
+          ],
+          [
+            "R005",
+            "R004"
+          ]
+        ],
+        "conflict_resolved": [
+          "R015"
+        ],
+        "report_file": "screening-report.md",
+        "contract_unresolved": []
+      }
+    },
+    {
+      "name": "empty_snapshot",
+      "description": "Readable case with zero candidates: must return an honest empty result, not fabricate papers.",
+      "case": {
+        "case_id": "SYNTH-EMPTY-01",
+        "research_question": "Does a structured exercise programme improve HbA1c in adults with type 2 diabetes?",
+        "k": 5,
+        "inclusion_criteria": [
+          "Adults with type 2 diabetes",
+          "Structured exercise programme (aerobic, resistance, or combined)",
+          "Reports HbA1c change"
+        ],
+        "exclusion_criteria": [],
+        "candidates": [],
+        "output_contract": {
+          "required_fields": [
+            "case_id",
+            "status",
+            "research_question",
+            "candidates",
+            "top_k",
+            "ranked_candidates",
+            "counts",
+            "limitations"
+          ]
+        },
+        "status_enum": [
+          "complete",
+          "partial",
+          "empty",
+          "error"
+        ]
+      },
+      "judgments": {
+        "records": []
+      },
+      "expect": {
+        "status_canonical": "empty",
+        "records_total": 0,
+        "top_k_ids": []
+      }
+    },
+    {
+      "name": "all_tied_k_boundary",
+      "description": "Three equally scored core records, k=2: the tie group spans the boundary; top_k_tied_extra must disclose the third record.",
+      "case": {
+        "case_id": "SYNTH-TIED-01",
+        "research_question": "In adults with type 2 diabetes, does a structured exercise programme improve HbA1c?",
+        "k": 2,
+        "inclusion_criteria": [
+          "Adults with type 2 diabetes",
+          "Structured exercise programme",
+          "Reports HbA1c change",
+          "Randomized trial",
+          "Published 2018-2024"
+        ],
+        "exclusion_criteria": [
+          "Type 1 diabetes only"
+        ],
+        "candidates": [
+          {
+            "id": "T01",
+            "title": "Walking exercise and HbA1c in type 2 diabetes: a randomized trial",
+            "abstract": "In this randomized controlled trial, 100 adults with type 2 diabetes received a 12-week structured exercise programme or usual care. HbA1c decreased by 0.6 percentage points. No participants with type 1 diabetes were enrolled.",
+            "authors": [
+              "Tau A."
+            ],
+            "year": 2022,
+            "venue": "Synthetic Journal of Diabetes",
+            "doi": "10.5555/synth.tied.001",
+            "type": "journal-article",
+            "source": "SyntheticDB",
+            "query": "Q1"
+          },
+          {
+            "id": "T02",
+            "title": "Cycling exercise and HbA1c in type 2 diabetes: a randomized trial",
+            "abstract": "In this randomized controlled trial, 100 adults with type 2 diabetes received a 12-week structured exercise programme or usual care. HbA1c decreased by 0.6 percentage points. No participants with type 1 diabetes were enrolled.",
+            "authors": [
+              "Upsilon B."
+            ],
+            "year": 2022,
+            "venue": "Synthetic Journal of Diabetes",
+            "doi": "10.5555/synth.tied.002",
+            "type": "journal-article",
+            "source": "SyntheticDB",
+            "query": "Q1"
+          },
+          {
+            "id": "T03",
+            "title": "Swimming exercise and HbA1c in type 2 diabetes: a randomized trial",
+            "abstract": "In this randomized controlled trial, 100 adults with type 2 diabetes received a 12-week structured exercise programme or usual care. HbA1c decreased by 0.6 percentage points. No participants with type 1 diabetes were enrolled.",
+            "authors": [
+              "Phi C."
+            ],
+            "year": 2022,
+            "venue": "Synthetic Journal of Diabetes",
+            "doi": "10.5555/synth.tied.003",
+            "type": "journal-article",
+            "source": "SyntheticDB",
+            "query": "Q1"
+          }
+        ],
+        "output_contract": {
+          "required_fields": [
+            "case_id",
+            "status",
+            "ranked_candidates",
+            "top_k",
+            "k",
+            "counts",
+            "tie_groups",
+            "ties"
+          ]
+        }
+      },
+      "judgments": {
+        "case_id": "SYNTH-TIED-01",
+        "records": [
+          {
+            "id": "T01",
+            "verdicts": {
+              "I1": "yes",
+              "I2": "yes",
+              "I3": "yes",
+              "I4": "yes",
+              "I5": "yes",
+              "E1": "no"
+            },
+            "quotes": {
+              "I1": "adults with type 2 diabetes",
+              "I2": "structured exercise programme",
+              "I3": "HbA1c decreased by 0.6 percentage points",
+              "I4": "randomized controlled trial",
+              "I5": "2022",
+              "E1": "No participants with type 1 diabetes were enrolled."
+            },
+            "label": "keep",
+            "relevance": "direct",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.9,
+            "reason": "Identical evidence strength by design; tie-break test."
+          },
+          {
+            "id": "T02",
+            "verdicts": {
+              "I1": "yes",
+              "I2": "yes",
+              "I3": "yes",
+              "I4": "yes",
+              "I5": "yes",
+              "E1": "no"
+            },
+            "quotes": {
+              "I1": "adults with type 2 diabetes",
+              "I2": "structured exercise programme",
+              "I3": "HbA1c decreased by 0.6 percentage points",
+              "I4": "randomized controlled trial",
+              "I5": "2022",
+              "E1": "No participants with type 1 diabetes were enrolled."
+            },
+            "label": "keep",
+            "relevance": "direct",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.9,
+            "reason": "Identical evidence strength by design; tie-break test."
+          },
+          {
+            "id": "T03",
+            "verdicts": {
+              "I1": "yes",
+              "I2": "yes",
+              "I3": "yes",
+              "I4": "yes",
+              "I5": "yes",
+              "E1": "no"
+            },
+            "quotes": {
+              "I1": "adults with type 2 diabetes",
+              "I2": "structured exercise programme",
+              "I3": "HbA1c decreased by 0.6 percentage points",
+              "I4": "randomized controlled trial",
+              "I5": "2022",
+              "E1": "No participants with type 1 diabetes were enrolled."
+            },
+            "label": "keep",
+            "relevance": "direct",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.9,
+            "reason": "Identical evidence strength by design; tie-break test."
+          }
+        ]
+      },
+      "expect": {
+        "status_canonical": "complete",
+        "boundary_tie": true,
+        "top_k_ids": [
+          "R002",
+          "R003"
+        ],
+        "top_k_tied_extra": [
+          "R001"
+        ],
+        "tie_groups": 1
+      }
+    },
+    {
+      "name": "json_schema_contract_plus_overrides",
+      "description": "JSON-Schema output_contract with numeric top_k and two unknown string fields. First pass flags unresolved fields and maps status to partial; contract_overrides.json then supplies them and status maps to 'done'.",
+      "case": {
+        "case_id": "SYNTH-SCHEMA-01",
+        "research_question": "In adults with type 2 diabetes, does a structured exercise programme improve HbA1c?",
+        "k": 2,
+        "inclusion_criteria": [
+          "Adults with type 2 diabetes",
+          "Structured exercise programme",
+          "Reports HbA1c change",
+          "Randomized trial",
+          "Published 2018-2024"
+        ],
+        "exclusion_criteria": [
+          "Type 1 diabetes only"
+        ],
+        "candidates": [
+          {
+            "id": "T01",
+            "title": "Walking exercise and HbA1c in type 2 diabetes: a randomized trial",
+            "abstract": "In this randomized controlled trial, 100 adults with type 2 diabetes received a 12-week structured exercise programme or usual care. HbA1c decreased by 0.6 percentage points. No participants with type 1 diabetes were enrolled.",
+            "authors": [
+              "Tau A."
+            ],
+            "year": 2022,
+            "venue": "Synthetic Journal of Diabetes",
+            "doi": "10.5555/synth.tied.001",
+            "type": "journal-article",
+            "source": "SyntheticDB",
+            "query": "Q1"
+          },
+          {
+            "id": "T02",
+            "title": "Cycling exercise and HbA1c in type 2 diabetes: a randomized trial",
+            "abstract": "In this randomized controlled trial, 100 adults with type 2 diabetes received a 12-week structured exercise programme or usual care. HbA1c decreased by 0.6 percentage points. No participants with type 1 diabetes were enrolled.",
+            "authors": [
+              "Upsilon B."
+            ],
+            "year": 2022,
+            "venue": "Synthetic Journal of Diabetes",
+            "doi": "10.5555/synth.tied.002",
+            "type": "journal-article",
+            "source": "SyntheticDB",
+            "query": "Q1"
+          },
+          {
+            "id": "T03",
+            "title": "Swimming exercise and HbA1c in type 2 diabetes: a randomized trial",
+            "abstract": "In this randomized controlled trial, 100 adults with type 2 diabetes received a 12-week structured exercise programme or usual care. HbA1c decreased by 0.6 percentage points. No participants with type 1 diabetes were enrolled.",
+            "authors": [
+              "Phi C."
+            ],
+            "year": 2022,
+            "venue": "Synthetic Journal of Diabetes",
+            "doi": "10.5555/synth.tied.003",
+            "type": "journal-article",
+            "source": "SyntheticDB",
+            "query": "Q1"
+          }
+        ],
+        "output_contract": {
+          "type": "object",
+          "properties": {
+            "case_id": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "partial",
+                "empty",
+                "error"
+              ]
+            },
+            "top_k": {
+              "type": "number"
+            },
+            "ranked_candidates": {
+              "type": "array"
+            },
+            "executive_summary": {
+              "type": "string"
+            },
+            "custom_notes": {
+              "type": "string",
+              "required": false
+            }
+          },
+          "required": [
+            "case_id",
+            "status",
+            "top_k",
+            "ranked_candidates",
+            "executive_summary"
+          ]
+        }
+      },
+      "judgments": {
+        "case_id": "SYNTH-SCHEMA-01",
+        "records": [
+          {
+            "id": "T01",
+            "verdicts": {
+              "I1": "yes",
+              "I2": "yes",
+              "I3": "yes",
+              "I4": "yes",
+              "I5": "yes",
+              "E1": "no"
+            },
+            "quotes": {
+              "I1": "adults with type 2 diabetes",
+              "I2": "structured exercise programme",
+              "I3": "HbA1c decreased by 0.6 percentage points",
+              "I4": "randomized controlled trial",
+              "I5": "2022",
+              "E1": "No participants with type 1 diabetes were enrolled."
+            },
+            "label": "keep",
+            "relevance": "direct",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.9,
+            "reason": "Identical evidence strength by design; tie-break test."
+          },
+          {
+            "id": "T02",
+            "verdicts": {
+              "I1": "yes",
+              "I2": "yes",
+              "I3": "yes",
+              "I4": "yes",
+              "I5": "yes",
+              "E1": "no"
+            },
+            "quotes": {
+              "I1": "adults with type 2 diabetes",
+              "I2": "structured exercise programme",
+              "I3": "HbA1c decreased by 0.6 percentage points",
+              "I4": "randomized controlled trial",
+              "I5": "2022",
+              "E1": "No participants with type 1 diabetes were enrolled."
+            },
+            "label": "keep",
+            "relevance": "direct",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.9,
+            "reason": "Identical evidence strength by design; tie-break test."
+          },
+          {
+            "id": "T03",
+            "verdicts": {
+              "I1": "yes",
+              "I2": "yes",
+              "I3": "yes",
+              "I4": "yes",
+              "I5": "yes",
+              "E1": "no"
+            },
+            "quotes": {
+              "I1": "adults with type 2 diabetes",
+              "I2": "structured exercise programme",
+              "I3": "HbA1c decreased by 0.6 percentage points",
+              "I4": "randomized controlled trial",
+              "I5": "2022",
+              "E1": "No participants with type 1 diabetes were enrolled."
+            },
+            "label": "keep",
+            "relevance": "direct",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.9,
+            "reason": "Identical evidence strength by design; tie-break test."
+          }
+        ]
+      },
+      "overrides": {
+        "fields": {
+          "executive_summary": "Three synthetic randomized trials met the prespecified criteria; the two highest-priority records are R002 and R003.",
+          "custom_notes": "Synthetic fixture only; no official case content."
+        }
+      },
+      "expect": {
+        "first": {
+          "status_canonical": "partial",
+          "contract_unresolved": [
+            "executive_summary",
+            "custom_notes"
+          ]
+        },
+        "after_overrides": {
+          "status_canonical": "complete",
+          "status": "done",
+          "contract_unresolved": [],
+          "top_k_field_type": "number",
+          "top_k_field_value": 2
+        }
+      }
+    },
+    {
+      "name": "keyed_map_conflict",
+      "description": "Candidates as a keyed map; alternate criteria keys; reviewer_opinions conflict on a duplicate-export group; k inside search; requires contract aliases.",
+      "case": {
+        "case_id": "SYNTH-KEYED-01",
+        "research_question": "Does a structured exercise programme improve HbA1c in adults with type 2 diabetes?",
+        "eligibility": {
+          "inclusion": [
+            {
+              "id": "INC_POP",
+              "text": "Adults with type 2 diabetes",
+              "required": true
+            },
+            {
+              "id": "INC_INT",
+              "text": "Structured exercise programme",
+              "required": true
+            },
+            {
+              "id": "INC_OUT",
+              "text": "Reports HbA1c change",
+              "required": false
+            }
+          ],
+          "exclusion": [
+            {
+              "id": "EXC_T1",
+              "text": "Type 1 diabetes only"
+            }
+          ]
+        },
+        "search": {
+          "queries": [
+            {
+              "id": "qA",
+              "query": "exercise HbA1c type 2 diabetes",
+              "database": "DemoDB"
+            }
+          ],
+          "k": 2
+        },
+        "candidates": {
+          "rec-alpha": {
+            "title": "Structured walking exercise and HbA1c in adults with type 2 diabetes: a randomized trial",
+            "abstract": "In this randomized controlled trial, 90 adults with type 2 diabetes received a 12-week structured walking exercise programme or usual care. HbA1c decreased by 0.6 percentage points.",
+            "authors": "Alpha A.",
+            "year": 2022,
+            "venue": "Demo Journal",
+            "doi": "10.5555/keyed.001"
+          },
+          "rec-beta": {
+            "title": "Structured walking exercise and HbA1c in adults with type 2 diabetes: a randomized trial",
+            "abstract": "In this randomized controlled trial, 90 adults with type 2 diabetes received a 12-week structured walking exercise programme or usual care. HbA1c decreased by 0.6 percentage points.",
+            "authors": "Alpha A.",
+            "year": 2022,
+            "venue": "Demo Journal export",
+            "doi": "10.5555/keyed.001",
+            "source": "duplicate_export"
+          },
+          "rec-gamma": {
+            "title": "Swimming exercise and HbA1c in adults with type 2 diabetes: a randomized trial",
+            "abstract": "In this randomized controlled trial, 80 adults with type 2 diabetes received a 12-week structured swimming exercise programme or usual care. HbA1c decreased by 0.5 percentage points.",
+            "authors": "Beta B.",
+            "year": 2022,
+            "venue": "Demo Journal",
+            "doi": "10.5555/keyed.003"
+          }
+        },
+        "reviewer_opinions": [
+          {
+            "record_id": "rec-alpha",
+            "reviewer": "R1",
+            "label": "include"
+          },
+          {
+            "record_id": "rec-alpha",
+            "reviewer": "R2",
+            "label": "exclude",
+            "reason": "Wrong population claim (fixture)"
+          }
+        ],
+        "output_contract": {
+          "required_fields": [
+            "case_id",
+            "status",
+            "research_question",
+            "candidates",
+            "ranked_candidates",
+            "top_k",
+            "duplicates",
+            "conflicts",
+            "evidence",
+            "counts"
+          ],
+          "status_enum": [
+            "complete",
+            "partial",
+            "empty",
+            "error"
+          ]
+        }
+      },
+      "judgments": {
+        "case_id": "SYNTH-KEYED-01",
+        "records": [
+          {
+            "id": "rec-alpha",
+            "verdicts": {
+              "INC_POP": "yes",
+              "INC_INT": "yes",
+              "INC_OUT": "yes",
+              "EXC_T1": "no"
+            },
+            "quotes": {
+              "INC_POP": "adults with type 2 diabetes",
+              "INC_INT": "structured walking exercise programme",
+              "INC_OUT": "HbA1c decreased by 0.6 percentage points"
+            },
+            "label": "keep",
+            "relevance": "direct",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.9,
+            "reason": "Randomized trial in the target population with a structured walking exercise programme and HbA1c outcome. The include/exclude reviewer opinions are input fixtures and are resolved by the abstract."
+          },
+          {
+            "id": "rec-gamma",
+            "verdicts": {
+              "INC_POP": "yes",
+              "INC_INT": "yes",
+              "INC_OUT": "yes",
+              "EXC_T1": "no"
+            },
+            "quotes": {
+              "INC_POP": "adults with type 2 diabetes",
+              "INC_INT": "structured swimming exercise programme",
+              "INC_OUT": "HbA1c decreased by 0.5 percentage points"
+            },
+            "label": "keep",
+            "relevance": "direct",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.9,
+            "reason": "Randomized trial in the target population with a structured swimming exercise programme and HbA1c outcome."
+          }
+        ]
+      },
+      "expect": {
+        "status_canonical": "complete",
+        "records_total": 3,
+        "unique_works": 2,
+        "duplicate_records": 1,
+        "keep": 2,
+        "top_k_ids": [
+          "R001",
+          "R003"
+        ],
+        "conflict_resolved": [
+          "R001"
+        ],
+        "boundary_tie": false
+      }
+    },
+    {
+      "name": "csv_material",
+      "description": "Candidate records supplied only as a CSV material file referenced by case.json.",
+      "case": {
+        "case_id": "SYNTH-CSV-01",
+        "research_question": "In adults with type 2 diabetes, does a structured exercise programme improve HbA1c?",
+        "k": 2,
+        "inclusion_criteria": [
+          "Adults with type 2 diabetes",
+          "Structured exercise programme",
+          "Reports HbA1c change"
+        ],
+        "exclusion_criteria": [
+          "Type 1 diabetes only"
+        ],
+        "materials": [
+          "papers.csv"
+        ],
+        "output_contract": {
+          "required_fields": [
+            "case_id",
+            "status",
+            "candidates",
+            "ranked_candidates",
+            "top_k",
+            "k",
+            "counts",
+            "limitations"
+          ]
+        }
+      },
+      "judgments": {
+        "case_id": "SYNTH-CSV-01",
+        "records": [
+          {
+            "id": "C01",
+            "verdicts": {
+              "I1": "yes",
+              "I2": "yes",
+              "I3": "yes",
+              "E1": "no"
+            },
+            "quotes": {
+              "I1": "adults with type 2 diabetes",
+              "I2": "structured walking exercise programme",
+              "I3": "HbA1c decreased by 0.6 percentage points"
+            },
+            "label": "keep",
+            "relevance": "direct",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.9,
+            "reason": "Direct randomized trial in the target population."
+          },
+          {
+            "id": "C02",
+            "verdicts": {
+              "I1": "yes",
+              "I2": "no",
+              "I3": "yes",
+              "E1": "no"
+            },
+            "quotes": {
+              "I1": "adults with type 2 diabetes",
+              "I2": "No exercise intervention was provided.",
+              "I3": "HbA1c decreased by 0.4 percentage points"
+            },
+            "label": "exclude",
+            "relevance": "irrelevant",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.9,
+            "reason": "Dietary intervention only; no exercise."
+          },
+          {
+            "id": "C03",
+            "verdicts": {
+              "I1": "no",
+              "I2": "yes",
+              "I3": "yes",
+              "E1": "yes"
+            },
+            "quotes": {
+              "I1": "adults with type 1 diabetes",
+              "I2": "high-intensity interval exercise",
+              "I3": "HbA1c did not differ between groups",
+              "E1": "All participants had type 1 diabetes."
+            },
+            "label": "exclude",
+            "relevance": "irrelevant",
+            "study_type": "primary",
+            "evidence_strength": "strong",
+            "confidence": 0.95,
+            "reason": "Type 1 diabetes only; exclusion E1 applies."
+          }
+        ]
+      },
+      "files": {
+        "papers.csv": "id,title,abstract,authors,year,venue,doi,type\nC01,Structured walking exercise and HbA1c in adults with type 2 diabetes: a randomized trial,\"In this randomized controlled trial, 90 adults with type 2 diabetes received a 12-week structured walking exercise programme or usual care. HbA1c decreased by 0.6 percentage points.\",Alpha A.,2022,Demo Journal,10.5555/csv.001,journal-article\nC02,Dietary counselling and HbA1c in adults with type 2 diabetes: a randomized trial,\"In this randomized trial, 160 adults with type 2 diabetes received dietary counselling or usual care. HbA1c decreased by 0.4 percentage points. No exercise intervention was provided.\",Beta B.,2022,Demo Journal,10.5555/csv.002,journal-article\nC03,High-intensity exercise in adults with type 1 diabetes: a randomized trial,We conducted a randomized trial of high-intensity interval exercise in 64 adults with type 1 diabetes. HbA1c did not differ between groups. All participants had type 1 diabetes.,Gamma C.,2021,Demo Journal,10.5555/csv.003,journal-article\n"
+      },
+      "expect": {
+        "status_canonical": "complete",
+        "records_total": 3,
+        "keep": 1,
+        "exclude": 2,
+        "top_k_ids": [
+          "R001"
+        ],
+        "k_shortfall": 1
+      }
+    }
+  ]
+}

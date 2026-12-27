@@ -1,0 +1,26 @@
+{
+  "version": "1.0.0",
+  "batch_size": 6,
+  "default_k": 10,
+  "abstract_display_chars": 3500,
+  "stability_variants": 8,
+  "weights": {
+    "criteria_coverage": 0.28,
+    "relevance": 0.17,
+    "evidence": 0.16,
+    "design": 0.12,
+    "time": 0.08,
+    "metadata": 0.06,
+    "confidence": 0.07,
+    "verification": 0.06
+  },
+  "tier_priority": {
+    "A_core": 1,
+    "B_method": 2,
+    "C_background": 3,
+    "E_pending": 4,
+    "D_excluded": 5,
+    "V_duplicate": 6
+  },
+  "notes": "Weights are fixed a priori (sum=1.0). Tier is the primary ranking key; score only orders within a tier. Stability audit perturbs these weights deterministically."
+}
