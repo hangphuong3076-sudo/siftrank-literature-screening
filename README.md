@@ -31,7 +31,9 @@ It is designed for a Skill-authoring task where the evaluator installs the Skill
 `/input/case.json` + `/input/task.md`, and reads `/app/output/result.json` (with all
 original `output_contract` fields and `case_id`).
 
-> This repository contains **no official case answers or benchmark scores**. All
+> This repository contains **no official case answers, hidden case data or per-rubric
+> scores**. Only the public platform totals (65.0 / 62.6667 / 72.0 / 71.0 / 71.0) are
+> recorded. All
 > example records/authors/journals/DOIs are synthetic (10.5555/…). Never cite them as
 > real papers. Local A/B numbers in `SUBMISSION.md` are synthetic illustrations.
 
@@ -374,10 +376,12 @@ practice. Full references with URLs are in `references/method.md` §12.
   It also binds supplied/extracted quotes to a record's declared source file where
   matching text exists; unextracted PDFs remain manual page checks.
   The optional audited pipeline remains. Actual platform results: v1.0.0 **65.0**;
-  v1.1.0 **62.6667**; v1.2.0 **72.0** (rank 7 at scoring); v1.3.0 **71.0**. v1.3 did not
+  v1.1.0 **62.6667**; v1.2.0 **72.0** (rank 7 at scoring); v1.3.0 **71.0**; v1.4.0
+  **71.0** (final attempt 185683; quota 5/5 exhausted). v1.3 did not
   improve the observed score (causal attribution is untested). v1.4 therefore uses the
   direct workflow associated with the observed 72.0 result and adds conditional native
-  features plus a second-pass check; it does not claim a proven causal gain.
+  features plus a second-pass check; it does not claim a proven causal gain. v1.2
+  remains the best-scoring submission; v1.4 did not reach the aspirational 80 target.
   Score history and rationale are in `SUBMISSION.md` and `CHANGELOG.md`.
 - `CHANGELOG.md` records changes; weights/batch size in `assets/config.json`; thresholds
   are constants in `scripts/lit_screen.py` (`dedupe_analysis`, `derive_record_decision`)

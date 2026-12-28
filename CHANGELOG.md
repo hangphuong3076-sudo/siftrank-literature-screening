@@ -2,6 +2,12 @@
 
 ## 1.4.0 — 2026-12-28 (evidence-first two-pass; conditional native features)
 
+**Outcome:** submitted as attempt **185683**; the platform returned **71.0**
+(`partial`), the same score as v1.3 and one point below v1.2's **72.0**. The
+contest upload quota is now 5/5. v1.4 did not reach the aspirational 80 target;
+v1.2 remains the best-scoring submission. This is a score observation, not a
+per-rubric breakdown or proof that any single instruction helped or hurt.
+
 ### Why this release
 
 Actual platform results: v1.0.0 **65.0**, v1.1.0 **62.6667**, v1.2.0 **72.0**,
@@ -74,12 +80,13 @@ spends the saved effort on a second-pass check.
 
 ### Known limits
 
-No official hidden inputs, outputs or per-rubric scores were used. 80 is an aspirational
-target, not an established ceiling from the public data. Two independent read-only
+No official hidden inputs, outputs or per-rubric scores were used. 80 was the aspirational
+target, not an established ceiling from the public data; the final actual score was
+**71.0**, with v1.2's **72.0** remaining the best. Two independent read-only
 review passes of the v1.4 candidate were done; the final rubric review recommended
 submitting the corrected snapshot after fixes, and the final technical recheck on the
 `lit_output.py` hash returned READY with no remaining P1/P2 (no official platform score
-or official model rerun was claimed). The isolated blind run above used invented data,
+was used by those reviews, and no official model rerun was claimed). The isolated blind run above used invented data,
 not the official cases. No base-vs-skill 12-run local experiment was run, so no causal
 gain is claimed. The validator still
 cannot prove page numbers or semantic meaning; the two-pass protocol is an agent
