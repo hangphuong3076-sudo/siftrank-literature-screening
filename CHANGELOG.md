@@ -1,6 +1,91 @@
 # Changelog — SiftRank
 
-## 1.2.0 — 2026-12-28 (focused direct-authoring primary path)
+## 1.3.0 — 2026-12-28 (case-native primary path)
+
+### Why this release
+
+v1.2.0 (direct authoring + loose validator) scored **72.0/100, rank 7** at the time of
+scoring, up from v1.1.0's 62.6667 and v1.0.0's 65.0. The direct-authoring decision was
+therefore kept. Public high-version submissions and the task's Harbor runtime contract
+suggest that **case-native delivery may be an important remaining gap**, not generic
+scoring; this is a hypothesis, not an official finding. Fixed cases can carry organizer
+`interface-example`/`execution-contract` resources,
+multiple query exports (repeated occurrences of the same work), real/query inputs,
+source PDFs, prior labels/conflicts and explicit shortlist/metric rules. Our v1.2
+default was still one record per deduplicated work with a `ranking` array, no
+`shortlist`, no occurrence-level rows and no query/source/metric protocol.
+
+### Changed
+
+- **Primary workflow rewritten** in `SKILL.md` (v1.3, shorter than v1.2): read all native
+  resources/source files first; enumerate every input occurrence; write the native
+  skeleton immediately; keep case labels verbatim; judge each occurrence; preserve
+  prior labels/fixtures; bind PDF/source evidence by file+page/line; record query
+  hits/omissions separately from screening; produce a deduplicated ordered
+  `shortlist` of selected representatives in addition to the full ledger; apply
+  case-defined ranking/tie/k, and explicit numeric metric/cutoff rules when given
+  (`reported_mean` / `value` / `reduction_pct`, units, direction, cutoff, exact ties).
+- **Occurrence vs work**: every input occurrence gets a row (original id/source/query
+  location, decision, evidence); duplicate/version rows link to the canonical
+  representative (`duplicate_of`/`canonical_id`/`relation`, `is_representative=false`)
+  and never occupy shortlist slots. Version-scoped exclusions do not disqualify a
+  separately eligible version; companion/secondary reports are linked unless the case
+  asks for study-level merging.
+- **Native interface fidelity**: `interface-example`/`execution-contract`/task/contract
+  determine field names, labels, shortlist/ranking representation and required files.
+  Example rows/labels/values are never treated as case answers. Strict schemas are not
+  polluted with extra keys; fallback recommended fields are documented separately.
+- **Queries, sources, metrics**: query ledger semantics, extracted-text/PDF source
+  locators, and explicit metric ranking are now first-class instructions. Metrics are
+  used only when the case/task explicitly defines them; values/units/statistics are
+  extracted from the source, compared exactly, cutoff-filtered and evidenced.
+- **Validator extension** (`validate_direct`): recognizes `shortlist`/`selected_*`
+  lists, accepts `occurrence_id` ownership, and includes agent-extracted
+  `work/extracted/` (and `sources/`) text when checking quotes so PDF-grounded
+  evidence is not falsely rejected; expected evidence warning is disclosed. It still
+  does not OCR PDFs or judge semantics.
+- Optional audited pipeline/direct card code remains for reuse but is no longer part
+  of the primary flow. References now include case-native interface, occurrence,
+  query, source-file and metric-ranking guidance.
+
+### Independent content review and post-review fixes
+
+An independent read-only codex review (high effort) returned READY-WITH-FIXES with
+5 findings. Fixed: (1) equal result arrays from distinct `queries.N` paths were
+collapsed, and repeated occurrences sharing an id were under-counted while their
+correct quotes could be rejected; (2) shortlist validation now rejects excluded,
+duplicate/non-representative, over-k, numeric/unknown and empty-despite-eligible
+entries; (3) explicit shared ranks/tie inclusion are accepted (with warnings) and
+case tie/full-list rules are honored; (4) referenced `source_file`s must exist
+under input/work; (5) README/method/CHANGELOG claims were narrowed and the
+remaining-gap attribution is labeled a hypothesis. The reviewer's 11 reproduction
+cases now behave as expected (3 valid pass; 8 invalid rejected), and all local
+suites plus the 34-case v1.2 regression set pass. No second independent review was
+run; shared extracted text is still not bound per candidate/page by the validator.
+
+### Evidence boundary
+
+The detailed public `zhangkaihua88` v1.8.0 interface (query runs, occurrences,
+shortlist, prior-label pointers, source bindings, `rank_metric`) was used as design
+evidence, not as an official contract: the organizer's `interface-example`/
+`execution-contract` were not publicly retrievable. v1.3 is therefore a general
+case-native adaptation, not a claim that those specific fields are hidden-case answer
+keys. A v1.3 platform score is not yet available; v1.2's actual 72.0 is the latest
+official result.
+
+### Known limitations
+
+- Native fields/metrics/queries are inferred at runtime from the actual resources. If
+  the official examples use a shape not covered by our fallback fields, following the
+  native example remains the intended path; the legacy validator can only check what
+  it can recognize.
+- Source PDF evidence depends on the provided PDF/OCR tools and extraction quality;
+  unreadable material must remain pending/partial. No OCR is performed by the stdlib
+  validator/scripts.
+- No official per-component scores are exposed; improvements are judged from actual
+  platform scores, which arrive asynchronously.
+
+## 1.2.0 — 2026-12-28 (submitted as attempt 185145; scored 72.0, rank 7 at scoring)
 
 ### Why this release
 

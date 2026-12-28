@@ -5,9 +5,9 @@ benchmark data and not prepared answers. All authors, journals, titles, records 
 DOIs are invented (DOIs start with `10.5555/`); the labels, duplicate exports and
 conflicting opinions are synthetic fixtures used to test SiftRank's mechanics.
 
-> **v1.2 note:** these examples and `scripts/selftest.py` exercise the original
+> **v1.3 note:** these examples and `scripts/selftest.py` exercise the original
 > judgment-card + deterministic pipeline (now the optional audited path). The default
-> v1.2 path is direct authoring in `SKILL.md`, checked by `scripts/screen.py validate`;
+> v1.3 path is direct case-native authoring in `SKILL.md`, checked by `scripts/screen.py validate`;
 > a direct `result.json` can also be validated against any of these synthetic inputs.
 
 ## Cases
@@ -73,6 +73,65 @@ python3 scripts/screen.py check   --input /tmp/sr/input --work /tmp/sr/work --ou
   in the clean run; every keep/exclude canonical has ≥1 verified quote.
 - Contract fields mapped: 15 exact, status enum mapped to `answered`, `duplicates`
   alias → `duplicate_groups`, `report_file` → `screening-report.md`; unresolved none.
+
+## Direct case-native minimal example (synthetic, v1.3 primary path)
+
+This is an **invented illustration** of the v1.3 direct path; it is not an official
+case, schema or answer. At runtime the actual `interface-example`/`output_contract`
+decides field names; the example only shows the expected properties (case labels,
+occurrence rows, deduplicated shortlist, query ledger, source-grounded evidence).
+
+Input excerpt (`case.json`):
+
+```json
+{
+  "case_id": "synthetic-direct-001",
+  "research_question": "In adults with type 2 diabetes, does structured exercise improve HbA1c?",
+  "annotation_guideline": "direct: original structured-exercise study in adults with type 2 diabetes reporting HbA1c; irrelevant: object/intervention mismatch or title-only match.",
+  "candidates": [
+    {"id": "c1", "title": "Structured exercise and HbA1c: a randomized trial",
+     "abstract": "In this trial, 100 adults with type 2 diabetes received a 12-week structured exercise programme or usual care; HbA1c decreased by 0.6 percentage points.",
+     "year": 2022, "doi": "10.5555/direct.1"},
+    {"id": "c2", "title": "Stretching and HbA1c: a randomized trial",
+     "abstract": "The trial evaluated a stretching programme only; no structured exercise programme was delivered.",
+     "year": 2021, "doi": "10.5555/direct.2"}
+  ],
+  "queries": [{"id": "q1", "query": "structured exercise HbA1c", "source": "input snapshot"}],
+  "output_contract": {"required_fields": ["case_id", "status", "records", "shortlist", "query_runs", "counts"]}
+}
+```
+
+Illustrative output excerpt (`result.json`):
+
+```json
+{
+  "case_id": "synthetic-direct-001",
+  "status": "completed",
+  "records": [
+    {"occurrence_id": "q1:c1", "record_id": "c1", "work_unit_id": "W-001", "member_ids": ["c1"],
+     "title": "Structured exercise and HbA1c: a randomized trial",
+     "relevance": "direct", "decision": "include", "is_representative": true,
+     "rationale": "摘要明确为成人2型糖尿病结构化运动随机试验并报告HbA1c下降，符合 direct 标准。",
+     "evidence": [{"quote": "100 adults with type 2 diabetes received a 12-week structured exercise programme",
+                   "field": "abstract", "source_locator": "case.json:candidates[0].abstract"}]},
+    {"occurrence_id": "q1:c2", "record_id": "c2", "work_unit_id": "W-002", "member_ids": ["c2"],
+     "title": "Stretching and HbA1c: a randomized trial",
+     "relevance": "irrelevant", "decision": "exclude", "is_representative": true,
+     "rationale": "题名命中 HbA1c/随机试验；摘要证据：“no structured exercise programme was delivered”；结论：干预不匹配，排除。",
+     "evidence": [{"quote": "no structured exercise programme was delivered",
+                   "field": "abstract", "source_locator": "case.json:candidates[1].abstract"}]}
+  ],
+  "shortlist": ["c1"],
+  "query_runs": [{"id": "q1", "query": "structured exercise HbA1c", "source": "input snapshot",
+                  "scope_keys": ["c1", "c2"], "hits": ["c1"],
+                  "omissions": [{"key": "c2", "reason": "q1 did not return c2; c2 still screened and excluded"}]}],
+  "counts": {"input_occurrences": 2, "unique_works": 2, "selected": 1, "duplicate_rows": 0}
+}
+```
+
+The full synthetic bundle and `scripts/selftest.py` below exercise the older audited
+pipeline; the direct path above is intentionally shown with only this minimal invented
+example and the runtime `interface-example`.
 
 ## Not included / not claimed
 

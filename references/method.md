@@ -1,4 +1,4 @@
-> **v1.2 note:** the default path is direct authoring described in `SKILL.md`; this
+> **v1.3 note:** the default path is direct case-native authoring described in `SKILL.md`; this
 > document explains the shared rules and the optional deterministic pipeline
 > (`prepare → cards → assemble → commit → check`). Direct results are checked by
 > `screen.py validate`; case-provided standards/labels and output contracts always
@@ -27,14 +27,18 @@ kept optional for validation. Our own v1.0 mandatory pipeline scored 65; the pub
 lesson is structural, not a
 trick: relevance against a research question is semantic; quote verification, counts,
 tiers, scores, ranks, ties and field mapping are mechanical and must be reproducible.
-SiftRank therefore:
+The **optional audited pipeline** therefore:
 
 - makes the agent produce a small, fixed **judgement card** per record (semantic only);
 - computes everything else in `scripts/lit_screen.py` / `lit_output.py`;
 - generates a **proposed** result, never silently crossing into the final deliverable;
 - re-reads the committed result and the input in an independent `check`.
 
-The only escape hatch, when the agent has not judged some records, is a **lexical
+The **v1.3 primary path** does not use this card pipeline: the agent authors the
+case-native result directly and may optionally run `screen.py validate`; the legacy
+pipeline remains available for cases that benefit from its fixed computation and
+independent check. The pipeline's only escape hatch, when the agent has not judged some
+records, is a **lexical
 fallback** that labels everything `maybe` and marks the result `partial`. It never
 keeps or excludes without a semantic judgement.
 
@@ -373,3 +377,53 @@ base/skill comparison itself; participants must not invent benchmark numbers.
   result must stay honest about the limitation.
 - Contract binding covers common forms but cannot know an arbitrary semantic contract;
   unresolved fields are flagged for the agent, never silently invented.
+
+## 14. Case-native quantitative ranking, queries and source files (v1.3)
+
+### 14.1 Metric ranking only when explicitly defined
+
+When the case/task/native interface defines a quantitative ranking rule, that rule
+overrides the default semantic priority order for eligible works. Read the label,
+formula, direction, unit, cutoff and tie rule exactly. Extract the complete reported
+amount and unit from the original text, with evidence. Do not treat a range as a mean.
+
+- `reported_mean`: use the stated central value and spread (`mean ± SD`, `mean +/- SD`,
+  or an equally explicit central value). A range alone does not supply a mean.
+- `reduction_pct`: `100 × (baseline − value) / baseline`, requiring a positive baseline
+  and evidence that both operands describe the same condition. Keep both numeric
+  evidence anchors and the arithmetic.
+- `value`: a single reported amount (with its stated units/conditions).
+- Convert units only with exact declared equivalent scales (e.g. `GPa → ×1000 MPa`);
+  do not invent conversions. Compare exact values before applying display rounding.
+- Apply `>=`, `>`, `<=`, `<` cutoffs to eligible records; outside-cutoff records stay
+  in the full ledger marked `outside_cutoff` and cannot take a shortlist slot.
+- Missing, conflicting or unverifiable measures (or unclear which statistic/condition
+  is reported) go to review/pending and are not ranked. Conflicting observations on
+  the same edition are review items; separate editions keep their own measures.
+- Sort in the stated direction. Exact equal metric values share a rank; use the case's
+  secondary tie rule. Record values, unit, formula, operands, evidence and exact
+  comparison/score in the output. Do not substitute a semantic score for the metric.
+
+### 14.2 Query ledger and finite-snapshot coverage
+
+For each actually supplied/required query record the exact query text, source,
+field/filter scope, hits, omissions with reasons, and counts. Query hits and omissions
+must account for the declared scope once each; every input record (including those not
+returned by any query) still receives a screening judgement. Input-provided query
+results are preserved as facts; do not rewrite them. If asked to apply a literal query
+to the local snapshot, use a stated, reproducible field/filter method and mark syntax
+that cannot be reproduced as unresolved/not executed. This is a finite snapshot:
+never claim live database access or global recall, and never report omissions against
+an unknown denominator.
+
+### 14.3 Supplied source documents and PDFs
+
+Inspect the declared source files and bind them to candidate records using original
+paths/ids/line ranges. Use the environment's PDF text/render/OCR tools for PDFs without
+a text layer; save extracted text under `/app/work/extracted/` (or another stated
+location) and cite the original file plus page/line/table alongside any extracted copy.
+Only text actually read is evidence. If extraction fails or permissions block access,
+record the scope and keep affected conclusions pending/partial rather than guessing.
+`screen.py validate` can read extracted `.txt`/`.md` files under `work/extracted/`
+when checking quotes, but it does not OCR PDFs itself; source-file and native-contract
+checks remain the primary authority.

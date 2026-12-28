@@ -1,25 +1,29 @@
 # SiftRank — Evidence-Grounded Literature Screening & Explainable Ranking
 
-**Skill name:** `literature-screening-ranking` · **Version:** 1.2.0 · **Status:** usable
+**Skill name:** `literature-screening-ranking` · **Version:** 1.3.0 · **Status:** usable
 
 SiftRank turns a **finite candidate literature snapshot** into an auditable shortlist.
 It has a focused primary path and an optional deterministic audit pipeline:
 
-- **Primary path (v1.2, recommended):** the agent reads the case, task and any supplied
-  materials, applies the case's own labeling standard and `output_contract`, writes a
-  full-coverage skeleton immediately, then authors `/app/output/result.json` directly
-  with per-record labels, verbatim evidence, source locators, dedupe, ranking, status
-  and uncertainty. This keeps the semantic judgment with the agent and spends the
-  64-request / 900-second budget on judging rather than on intermediate formats. A
-  loose, read-only `validate` command checks contract fields, coverage, ranking
-  integrity, verbatim quotes and DOIs against the actual input.
+- **Primary path (v1.3, recommended):** the agent reads the **case-native resources**
+  (`interface-example`, `execution-contract`, `environment/resources.yaml`, source
+  files/PDFs) plus `/input/case.json` and `/input/task.md`, applies the case's labeling
+  standard and output contract, writes a full-coverage skeleton immediately, then
+  authors `/app/output/result.json` directly. Each input **occurrence** gets a row;
+  duplicates/versions are linked and a deduplicated ordered `shortlist` names selected
+  works. It records query hits/omissions, source-file/PDF evidence with page/line
+  locators, prior labels/conflicts, metric ordering when the case explicitly defines
+  it, and honest status/uncertainty. A loose, read-only `validate` command checks
+  contract fields, coverage, shortlist/ranking integrity, verbatim quotes, DOIs and
+  extracted-source text.
 - **Optional audited pipeline:** `prepare -> judgement cards -> assemble -> commit ->
   check` provides fixed weights, deterministic tier-first scoring, quote verification,
   counts, tie/k disclosure, a stability audit, contract binding and companion reports.
   It remains available for cases where those audits are worth the extra structure;
   its canonical labels are `keep / maybe / exclude`, not the case's own labels.
 
-**Case standards and the case's output contract always outrank SiftRank's defaults.**
+**Case-native interfaces, annotation standards and the case's output contract always
+outrank SiftRank's defaults.**
 
 It is designed for a Skill-authoring task where the evaluator installs the Skill at
 `/skills/weekly-skill`, runs official DeepSeek Harness on fixed cases under
@@ -50,6 +54,12 @@ The task names four failure modes of literature triage:
    with field/char locator, a decision basis, a transparent score decomposition,
    explicit tier-first ordering, tie groups, boundary-tie disclosure, a stability audit
    and a review queue. The independent `check` re-reads the result and input.
+5. **Case-native delivery (v1.3)** — hidden cases may carry native `interface-example`/
+   `execution-contract` resources, multiple query exports, repeated occurrences and
+   source PDFs. The primary path follows the native shape, preserves every input
+   occurrence separately from the deduplicated shortlist, keeps prior labels and query
+   hit/omission evidence, and supports explicit metric/cutoff ordering instead of
+   assuming a generic score is wanted.
 
 What is fixed in scripts (so it is reproducible): input discovery, normalisation,
 criteria extraction/requiredness defaults, quote substring verification, dedupe
@@ -84,32 +94,45 @@ examples/example_bundle.json 6 synthetic cases (18-record main + empty + ties + 
 examples/README.md           example notes / commands
 ```
 
-18 text files, ~0.65 MB total, no binaries/symlinks, no `.jsonl` in the package. Python
+18 text files, ~0.69 MB total, no binaries/symlinks, no `.jsonl` in the package. Python
 3.9+ standard library only; no network, no model calls, no third-party packages.
 
 ## Quick start (runtime)
 
 ### Primary path: judge and write result.json directly
 
-1. Read `/input/case.json` and `/input/task.md` (and any material files they name).
-2. Immediately write a full-coverage skeleton to `/app/output/result.json`: the real
-   `case_id`, one entry per input record with `decision="pending"`, `status="partial"`,
-   and all required contract fields stubbed.
-3. Lock the case's labeling standard and its `output_contract`, then judge each work
-   unit from title + abstract + metadata (and supplied body text). Include a verbatim
-   quote and source locator for every inclusion and every evidence-based exclusion.
-4. Deduplicate/merge versions with a recall guard (every original id stays visible),
-   rank include > pending > exclude with transparent tie-breakers and k/priority zone,
-   and fill honest status, uncertainty, limitations and change records.
-5. Optionally run the loose validator and fix any errors:
+1. Read `/input/case.json`, `/input/task.md`, and **all native resources/source files**:
+   `interface-example`, `execution-contract`, `environment/resources.yaml`, PDFs and
+   attachments. Extract PDF text with the provided tools into `/app/work/extracted/`
+   and retain page/line locators.
+2. Enumerate every input **occurrence** across queries/exports/nested arrays; keep
+   original ids and source/query positions. Immediately write a full-coverage skeleton
+   to `/app/output/result.json`: real `case_id`, one entry per occurrence, native
+   fields, `status="partial"`.
+3. Lock the native output fields, case labels, required/priority criteria, version
+   scopes, queries, k/cutoff/tie/metric rules. Judge each occurrence from actual
+   title/abstract/body/source text; use case labels verbatim. Every inclusion and
+   evidence-based exclusion gets a contiguous verbatim quote + field/source locator.
+4. Link duplicates/versions/companions with evidence (every input occurrence and
+   original id stays visible), keep prior labels/fixture provenance, and produce an
+   ordered deduplicated `shortlist` of selected representative works plus the full
+   ledger. Record query hits/omissions and explicit metric ordering if the case defines
+   them. Fill honest status, uncertainty, review queue, limitations and change records.
+5. Optionally run the loose validator and fix structural errors:
 
 ```bash
 python3 /skills/weekly-skill/scripts/screen.py validate
 ```
 
-`validate` re-reads the actual input and the final `result.json`; it never overwrites
-the result. It writes `/app/work/direct_validate.json` and prints errors/warnings.
-The complete agent protocol and default rules are in **`SKILL.md`**.
+`validate` re-reads actual input, extracted text under `work/extracted/`, and the final
+`result.json`; it never overwrites the result. It checks native contract field names,
+all occurrence IDs, shortlist/ranking IDs, per-include evidence, and whether
+`source_file` references exist under `input/` or `work/`. It does **not** prove that a
+quote came from a particular page, or bind a sentence in a shared extracted text to one
+candidate's file; verify those locators/attribution against the actual sources.
+It does not OCR PDFs or judge semantics: do not replace real source quotes just because
+the validator cannot parse a PDF; the native source/contract check wins. The complete
+agent protocol is in **`SKILL.md`**.
 
 ### Optional audited pipeline
 
@@ -168,7 +191,7 @@ which creates its own temp dirs and does not shell out.)
 | `assemble` | verify cards/quotes; compute tiers/scores/ranks/tie groups/stability/counts/conflicts/review queue; bind contract; write **work** proposals and preview audit (never final `result.json`) |
 | `commit [--force]` | write reviewed `result.json` + report/review/evidence/contract_report/audit to `/app/output`; protects an existing result unless `--force` (a refused overwrite keeps the complete proposal in `result.proposed.json` + `proposed/`, leaving old result and companions untouched) |
 | `check [--json]` | independent re-check of committed `result.json` against input/contract/evidence; exit 0 pass, 1 errors |
-| `validate [--json] [--result PATH]` | loose read-only validation of a directly authored `result.json`: contract required fields (exact names)/types/enums/null/strict extra-field checks/companion file hints, every input record represented by a record object with a decision, ranking layers/alias duplicates/record-decision consistency/k/priority_zone, verbatim quotes and ownership/field/locator checks, per-include evidence, swapped/unknown DOIs, plus warnings for missing uncertainty/change records/research question; exit 0 pass, 1 errors; writes `work/direct_validate.json` |
+| `validate [--json] [--result PATH]` | loose read-only validation of a directly authored `result.json`: contract required fields (exact names)/types/enums/null/strict extra-field checks/companion file hints, every input occurrence represented by a record object with a decision, `shortlist`/ranking layers/alias duplicates/record-decision consistency/k/priority_zone, verbatim quotes (including text extracted under `work/extracted/`) and ownership/field/locator checks, per-include evidence, swapped/unknown DOIs, plus warnings for missing uncertainty/change records/research question; exit 0 pass, 1 errors; writes `work/direct_validate.json` |
 
 ## Input formats
 
@@ -201,12 +224,15 @@ which creates its own temp dirs and does not shell out.)
 ### Primary direct path
 
 - **`result.json`** — the deliverable: real `case_id`, honest `status`/`status_reason`,
-  all required `output_contract` fields (and required nested fields), full per-record
-  records with labels, rationale, verbatim evidence + source locators, `ranking` with
-  k/priority zone/tie reasons, `dedup_summary`, `conflicts`/review queue,
+  all required native `output_contract` fields (and required nested fields), one row
+  per input occurrence with case labels/rationale, verbatim evidence + field or
+  file/page/line locators, an ordered deduplicated `shortlist` (plus full ledger where
+  the native schema allows), query hit/omission ledger, prior labels/fixtures,
+  optional explicit metric values/cutoff/order, `dedup_summary`, conflicts/review queue,
   `uncertainty`/`limitations`, `assumptions`, `case_standard`, `evidence_log` and
-  `change_record`. Field names follow the case contract; see `SKILL.md` for the
-  recommended structure. `validate` checks it against the input.
+  `change_record`. Field names follow the native contract/interface-example; see
+  `SKILL.md`. `validate` checks structure and input/extracted-text grounding, not
+  semantics.
 - Contract-named reports or files (e.g. `report_file`) if the contract asks for them.
 - An optional `/app/output/audit.json` if a strict contract leaves no place for audit
   fields.
@@ -240,7 +266,7 @@ unresolved contract fields; limits are listed. `empty` = valid zero-candidate sn
 (e.g. `answered`/`partial`/`insufficient_evidence`/`missing_input`) while
 `status_canonical` stays truthful.
 
-## Method in one page
+## Optional audited pipeline — method in one page
 
 - **Criteria:** stable IDs; explicit facets/requiredness when provided; heuristic
   facets/requiredness otherwise; explicit year range is a hard time gate; reviews are
@@ -315,11 +341,13 @@ practice. Full references with URLs are in `references/method.md` §12.
 
 ## Maintenance
 
-- Version: `1.2.0` — focused direct-authoring primary path plus optional audited
-  pipeline; adds the loose `validate` command. v1.0.0 scored 65.0/100, rank 50 at the
-  time of scoring; v1.1.0 (contract/resource hints, quote fallbacks, duplicate markers,
-  camelCase and gap softening) scored 62.6667. Public score trends and the v1.2
-  subtraction rationale are recorded in `SUBMISSION.md` and `CHANGELOG.md`.
+- Version: `1.3.0` — case-native primary path (interface-example/execution-contract,
+  per-occurrence records, deduplicated shortlist, query ledgers, source-file/PDF
+  evidence, prior labels, explicit metric/cutoff ordering) while retaining the optional
+  audited pipeline. v1.0.0 scored 65.0/100; v1.1.0 scored 62.6667; v1.2.0 (direct
+  authoring + loose validator) scored **72.0/100, rank 7 at the time of scoring**.
+  Public score trends and the v1.3 rationale are recorded in `SUBMISSION.md` and
+  `CHANGELOG.md`.
 - `CHANGELOG.md` records changes; weights/batch size in `assets/config.json`; thresholds
   are constants in `scripts/lit_screen.py` (`dedupe_analysis`, `derive_record_decision`)
   and documented in `references/method.md`.

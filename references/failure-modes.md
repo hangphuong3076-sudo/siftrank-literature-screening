@@ -1,6 +1,6 @@
 # Failure modes and recovery (SiftRank)
 
-> **v1.2 note:** this table covers the optional audited pipeline. For the default
+> **v1.3 note:** this table covers the optional audited pipeline. For the default
 > direct-authoring path, use the exception/status table in `SKILL.md` and run
 > `screen.py validate`; a failing validation is fixed by editing `result.json`, not by
 > running `assemble`/`commit`.

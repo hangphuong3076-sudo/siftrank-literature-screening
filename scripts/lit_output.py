@@ -2548,12 +2548,17 @@ _Q_HARD = {"quote", "quotes", "evidence_quote", "evidence_quotes", "snippet", "s
 _Q_SOFT = {"evidence", "evidence_text", "evidence_fragment", "evidence_fragments"}
 _ID_OWNER = {"id", "ids", "member_id", "member_ids", "paper_id", "paper_ids", "record_id",
              "record_ids", "candidate_id", "candidate_ids", "source_id", "source_ids",
-             "primary_id", "preferred_citation", "rid", "rids"}
+             "primary_id", "preferred_citation", "rid", "rids", "occurrence_id",
+             "occurrence_ids"}
 _RANK_KEYS = {"ranking", "rankings", "ranked_candidates", "ranked_records", "ranked_papers",
               "ordered_records", "ordered_candidates", "priority_ranking", "top_k_papers",
               "top_k_records", "topk_papers", "screening_ranked", "ranked_results",
               "top_k", "topk", "priority_order", "final_order", "recommended_order",
-              "ranking_list", "ranked", "ordered", "sorted_records", "top_candidates"}
+              "ranking_list", "ranked", "ordered", "sorted_records", "top_candidates",
+              "shortlist", "short_list", "final_shortlist", "selected_ids", "selected_keys",
+              "selected_records", "selected", "include_list", "included_ids"}
+_SHORTLIST_KEYS = {"shortlist", "short_list", "final_shortlist", "selected_ids", "selected_keys",
+                   "selected_records", "selected", "include_list", "included_ids"}
 _RECORD_CONTAINER_KEYS = {"records", "candidates", "papers", "works", "articles", "publications",
                           "screening_results", "candidate_records", "full_records", "record_list",
                           "records_all", "screened_records", "candidate_papers", "item_list",
@@ -2565,7 +2570,9 @@ _DECISION_FIELDS = {"decision", "decision_canonical", "screening_decision", "lab
                     "recommendation_label", "verdict", "relevance_label", "priority_label",
                     "suggested_label", "suggestion", "screening_result"}
 _DECISION_KEYS = ("decision_canonical", "decision", "screening_decision", "label",
-                  "relevance_level", "relevance", "case_label")
+                  "relevance_level", "relevance", "case_label", "relevance_label",
+                  "screening_label", "final_label", "final_decision", "verdict",
+                  "recommendation", "classification", "eligibility")
 _LAYER = {
     "include": 0, "included": 0, "keep": 0, "kept": 0, "retain": 0, "retained": 0,
     "accept": 0, "accepted": 0, "direct": 0, "directly_relevant": 0, "core": 0,
@@ -2690,6 +2697,46 @@ def _case_ranking_override(input_dir: Path, intake: Dict[str, Any]) -> bool:
     return False
 
 
+def _case_rule_policy(input_dir: Path, intake: Dict[str, Any]) -> Tuple[bool, bool]:
+    """Detect explicit shared-rank/tie and full-eligible-list policies.
+
+    These are case-specific allowances; without them the validator treats a
+    shortlist longer than k (or more than k priority items) as an error.
+    """
+    texts: List[str] = []
+    try:
+        case_rel = str(intake.get("case_file") or "case.json")
+        p = input_dir / case_rel
+        if p.exists():
+            texts.append(p.read_text(encoding="utf-8", errors="ignore"))
+        for tp in (input_dir / str(intake.get("task_md_rel") or "task.md"), input_dir / "task.md"):
+            if tp.exists():
+                texts.append(tp.read_text(encoding="utf-8", errors="ignore"))
+                break
+        for p in input_dir.rglob("*"):
+            if not p.is_file() or p.stat().st_size > 8_000_000:
+                continue
+            name = p.name.lower()
+            if name.startswith(("interface-example", "execution-contract", "interface_example",
+                                "execution_contract")) or name in {"readme.md", "readme.txt"}:
+                texts.append(p.read_text(encoding="utf-8", errors="ignore"))
+    except Exception:
+        pass
+    blob = "\n".join(texts)
+    ties = bool(re.search(
+        r"shared[ _-]?rank|include[ _-]?ties|all (?:boundary )?ties|all tied|"
+        r"ties? (?:are|should|must) (?:all )?(?:included|retained|kept)|"
+        r"\"include_ties\"\s*:\s*true|\"ties\"\s*:\s*\"[^\"]*(?:shared|include|all)|"
+        r"共享名次|并列名次|并列(?:全部|都)?(?:纳入|保留|入选)|同分(?:全部|都)?(?:纳入|保留|入选)|"
+        r"全部(?:并列|同分)", blob, flags=re.I))
+    full = bool(re.search(
+        r"full eligible|all eligible|complete eligible|entire eligible|all qualifying|"
+        r"all qualifying records|full qualifying|"
+        r"\"full_eligible_list\"\s*:\s*true|\"include_all_eligible\"\s*:\s*true|"
+        r"全部合格|完整合格|所有合格|全部合资格|全部符合资格", blob, flags=re.I))
+    return ties, full
+
+
 def _iter_scalars(obj: Any) -> Iterable[Any]:
     if isinstance(obj, dict):
         for v in obj.values():
@@ -2712,7 +2759,8 @@ _NON_EVIDENCE_KEYS = {
 }
 
 
-def _evidence_materials_text(input_dir: Path, intake: Dict[str, Any]) -> str:
+def _evidence_materials_text(input_dir: Path, intake: Dict[str, Any],
+                             work_dir: Optional[Path] = None) -> str:
     """Text from supplied material files that may legitimately ground an
     evidence quote, excluding case/task/gold/standard/contract files and
     reference-like subtrees.  Candidate records are verified separately."""
@@ -2757,6 +2805,24 @@ def _evidence_materials_text(input_dir: Path, intake: Dict[str, Any]) -> str:
                     pass
     except Exception:
         pass
+    # Agent-extracted PDF/OCR text (kept separate from result/report files so
+    # the validator never self-verifies quotes written into its own outputs).
+    if work_dir is not None:
+        wd = Path(work_dir)
+        for sub in ("extracted", "sources", "extracted-text"):
+            root = wd / sub
+            if not root.exists():
+                continue
+            try:
+                for p in root.rglob("*"):
+                    if p.is_file() and p.suffix.lower() in {".txt", ".md", ".markdown"} \
+                            and p.stat().st_size <= 8_000_000:
+                        try:
+                            parts.append(p.read_text(encoding="utf-8", errors="ignore"))
+                        except Exception:
+                            pass
+            except Exception:
+                pass
     return "\n".join(parts)
 
 
@@ -3221,6 +3287,7 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
         errors.extend(_schema_extra_issues(root_schema, result, "$"))
     warnings.extend(schema_warns)
     case_ranking_override = _case_ranking_override(input_dir, intake)
+    case_ties_allowed, case_full_list_allowed = _case_rule_policy(input_dir, intake)
     status_enum = [str(x) for x in (contract_info.get("status_enum") or [])]
     if status_key is not None and status_enum:
         sv = result.get(status_key)
@@ -3270,7 +3337,7 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
             errors.append("result names companion file %r at %s but it is missing in output" % (fn, _path))
 
     # ---- traverse the result: IDs, titles, DOIs and evidence quotes ----
-    raw_materials_norm = norm_space(_evidence_materials_text(input_dir, intake)).lower()
+    raw_materials_norm = norm_space(_evidence_materials_text(input_dir, intake, work_dir=work_dir)).lower()
     doi_values = set()
     record_dicts: List[Dict[str, Any]] = []
     quote_issues: List[Dict[str, Any]] = []
@@ -3279,24 +3346,37 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
     quote_soft = 0
     raw_quotes_verify_failed = 0
 
-    cand_by_id: Dict[str, Dict[str, Any]] = {}
+    cand_by_id: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     for rec in candidates:
-        for token in (rec.get("id"), rec.get("rid")):
-            if token is not None and str(token).strip():
-                cand_by_id[str(token).strip()] = rec
+        tokens = []
+        for key in ("id", "rid", "occurrence_id", "occurrence_ids"):
+            if key in rec:
+                tokens.extend(_token_strings(rec[key]))
+        extra = rec.get("extra") or {}
+        if isinstance(extra, dict):
+            for key in ("occurrence_id", "occurrence_ids", "occurrence", "source_row"):
+                if key in extra:
+                    tokens.extend(_token_strings(extra[key]))
+        for token in tokens:
+            if str(token).strip():
+                cand_by_id[str(token).strip()].append(rec)
 
     def match_context(ids: List[str], title: str) -> Tuple[Optional[List[Dict[str, Any]]], bool]:
         """Return (candidate list or None for all, owner_matched)."""
         found: List[Dict[str, Any]] = []
+        seen = set()
         for token in ids:
-            c = cand_by_id.get(token)
-            if c is not None:
-                found.append(c)
+            for c in cand_by_id.get(token, []):
+                if id(c) not in seen:
+                    seen.add(id(c))
+                    found.append(c)
         if not found and title:
             for rec in candidates:
                 t = norm_title(rec.get("title") or "")
                 if t and (t == title or (len(t) > 15 and (t in title or title in t))):
-                    found.append(rec)
+                    if id(rec) not in seen:
+                        seen.add(id(rec))
+                        found.append(rec)
         if found:
             return found, True
         if ids or title:
@@ -3417,6 +3497,15 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
                 return True
         return False
 
+    def _is_duplicate_row(d: Dict[str, Any]) -> bool:
+        if d.get("is_representative") is False:
+            return True
+        if d.get("duplicate") is True or d.get("is_duplicate") is True:
+            return True
+        if d.get("duplicate_of") or d.get("duplicate_export_of"):
+            return True
+        return False
+
     def _hard_quotes_in(obj: Any) -> List[str]:
         out: List[str] = []
         stack = [obj]
@@ -3447,6 +3536,24 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
     input_dois_no_id = {_norm_doi_token(c.get("doi") or "") for c in candidates
                         if not str(c.get("id") or "").strip() and _looks_like_doi(c.get("doi") or "")}
     all_dicts = _all_dicts(result)
+    missing_source_refs = set()
+    for _d in all_dicts:
+        for _k in ("source_file", "source_files", "evidence_file"):
+            if _k not in _d:
+                continue
+            for _sf in _token_strings(_d.get(_k)):
+                _sf = str(_sf).split("#", 1)[0].strip()
+                if not _sf or re.match(r"^[a-z]+://", _sf, flags=re.I):
+                    continue
+                _p = Path(_sf)
+                _cands = [_p] if _p.is_absolute() else [
+                    input_dir / _p, input_dir / _p.name, work_dir / _p,
+                    work_dir / _p.name, work_dir / "extracted" / _p.name,
+                ]
+                if not any(_x.exists() and _x.is_file() for _x in _cands):
+                    missing_source_refs.add(_sf)
+    for _sf in sorted(missing_source_refs):
+        errors.append("referenced source_file does not exist in input/work: %s" % _sf)
     record_dicts = []
     seen_records = set()
 
@@ -3511,6 +3618,24 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
             label = next((str(d.get(k)) for k in ("id", "paper_id", "work_unit_id", "title")
                           if isinstance(d.get(k), str) and d.get(k).strip()), "(record object without id/title)")
             errors.append("result record object is not traceable to any input candidate: %s" % label[:120])
+
+    occurrence_capacity = 0
+    for d in record_dicts:
+        member_tokens: List[str] = []
+        for key in ("member_ids", "members", "ids", "occurrence_ids"):
+            if key in d:
+                member_tokens.extend(_token_strings(d[key]))
+        if not member_tokens:
+            # One row normally accounts for one occurrence. A work-unit row must
+            # explicitly list its members; its work_unit_id/id alone is not a
+            # multiplier.
+            member_tokens = [str(d.get("occurrence_id") or d.get("id") or "row")]
+        occurrence_capacity += max(1, len(member_tokens))
+    if occurrence_capacity < len(candidates):
+        errors.append(
+            "result record rows cannot account for every input occurrence "
+            "(capacity %d < input occurrences %d); keep one row per occurrence or list every "
+            "original id in member_ids" % (occurrence_capacity, len(candidates)))
 
     rec_by_token: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     rec_by_title: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
@@ -3661,6 +3786,7 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
         known_unit_tokens.add(unit)
         unit_records[unit].append(d)
 
+    shared_rank_seen = False
     for path, lst in rank_lists:
         seen_units = set()
         ranks: List[int] = []
@@ -3668,6 +3794,11 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
         for idx, item in enumerate(lst):
             if isinstance(item, str):
                 ident = item
+                decision = None
+                rank = None
+                item = {}
+            elif isinstance(item, (int, float)) and not isinstance(item, bool):
+                ident = str(item)
                 decision = None
                 rank = None
                 item = {}
@@ -3712,7 +3843,8 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
             if sorted(ranks) != ranks:
                 ranking_errors.append("%s ranks are not in ascending order: %s" % (path, ranks[:20]))
             if len(set(ranks)) != len(ranks):
-                ranking_errors.append("%s contains duplicate rank numbers" % path)
+                shared_rank_seen = True
+                warnings.append("%s contains shared/duplicate rank numbers: %s" % (path, ranks[:20]))
             if ranks and sorted(ranks) != list(range(1, len(ranks) + 1)):
                 warnings.append("%s rank numbers are not 1..%d contiguous: %s" % (path, len(ranks), ranks[:12]))
         if len(layers) == len(lst):
@@ -3725,10 +3857,25 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
                     ranking_errors.append(msg)
                 else:
                     warnings.append(msg)
-    if not rank_lists and candidates:
+    empty_rank_container = any(
+        any(_snake_field(k) in _RANK_KEYS and isinstance(v, list) for k, v in d.items())
+        for d in all_dicts
+    )
+    if not rank_lists and candidates and not empty_rank_container:
         errors.append("no ranked list found; the deliverable must include an explainable priority ranking")
     if ranking_errors:
         errors.extend("ranking: " + x for x in ranking_errors)
+
+    tie_markers = False
+    for _d in all_dicts:
+        for _k, _v in _d.items():
+            if _snake_field(_k) in {"boundary_tie", "top_k_tied_extra", "tie_groups", "tied",
+                                    "include_ties", "shared_rank"} and _v:
+                tie_markers = True
+                break
+        if tie_markers:
+            break
+    ties_allowed = bool(case_ties_allowed or shared_rank_seen or tie_markers)
 
     # ---- k / priority_zone consistency ----
     k_expected = intake.get("k")
@@ -3752,6 +3899,9 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
                 and int(result_k) == available_works):
             warnings.append("k shortfall: case/task asks for k=%s but only %s ranked work units exist; result reports k=%s" % (
                 k_expected, available_works, result_k))
+        elif int(result_k) > int(k_expected) and ties_allowed:
+            warnings.append("result reports k=%s above case k=%s; verified as shared-rank/tie inclusion" % (
+                result_k, k_expected))
         else:
             errors.append("result declares k=%s but the case/task explicitly specifies k=%s" % (result_k, k_expected))
     eff_k = result_k if result_k is not None else (k_expected if k_explicit else None)
@@ -3775,8 +3925,12 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
             n_review = sum(1 for x in pz if x == "review_first")
             beyond = [i + 1 for i, x in enumerate(pz) if i >= n_expected and x == "review_first"]
             if beyond or n_review > n_expected:
-                errors.append("priority_zone marks %d review_first item(s) for k=%s/%d ranked items (extra at rank %s)" % (
-                    n_review, eff_k, len(dicts0), beyond[:5] or "?"))
+                _msg = "priority_zone marks %d review_first item(s) for k=%s/%d ranked items (extra at rank %s)" % (
+                    n_review, eff_k, len(dicts0), beyond[:5] or "?")
+                if ties_allowed:
+                    warnings.append(_msg + " — shared-rank/tie inclusion")
+                else:
+                    errors.append(_msg)
             elif n_actual != n_expected:
                 warnings.append("priority_zone: expected the first %d ranked items to be review_first (%s)" % (
                     n_expected, path0))
@@ -3787,6 +3941,86 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
         dicts0 = [x for x in lst0 if isinstance(x, dict)]
         if any("priority_zone" in x for x in dicts0):
             warnings.append("ranking marks priority_zone but neither the input nor the result declares k; state the cutoff")
+
+    # ---- shortlist membership, representative status and length ----
+    def _collect_named_lists(obj: Any, path: str = "$") -> List[Tuple[str, List[Any]]]:
+        found: List[Tuple[str, List[Any]]] = []
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                kn = _snake_field(k)
+                if kn in _SHORTLIST_KEYS and isinstance(v, list):
+                    found.append((path + "." + str(k), v))
+                else:
+                    found.extend(_collect_named_lists(v, path + "." + str(k)))
+        elif isinstance(obj, list):
+            for i, v in enumerate(obj):
+                found.extend(_collect_named_lists(v, path + "[" + str(i) + "]"))
+        return found
+
+    def _unit_layers(unit: str) -> set:
+        rows = unit_records.get(unit, [])
+        reps = [d for d in rows if not _is_duplicate_row(d)] or rows
+        vals = set()
+        for d in reps:
+            dec = _ranking_decision(d)
+            if dec is not None and _LAYER.get(dec) is not None:
+                vals.add(_LAYER[dec])
+        return vals
+
+    eligible_unit_count = sum(
+        1 for u in unit_records if 0 in _unit_layers(u) and 2 not in _unit_layers(u)
+    )
+    short_lists = _collect_named_lists(result)
+    for spath, slist in short_lists:
+        sidents: List[str] = []
+        for si, item in enumerate(slist):
+            if isinstance(item, str):
+                ident = item.strip()
+            elif isinstance(item, (int, float)) and not isinstance(item, bool):
+                ident = str(item)
+            elif isinstance(item, dict):
+                ident = _ranking_ident(item)
+            else:
+                ident = ""
+            if not ident:
+                errors.append("shortlist %s item %d has no readable record id" % (spath, si))
+                continue
+            sidents.append(ident)
+            unit = alias_to_unit.get(ident, ident)
+            if ident not in known_unit_tokens and ident not in alias_to_unit:
+                errors.append("shortlist %s references unknown/unsupported record id %s" % (spath, ident))
+                continue
+            rows = unit_records.get(unit, [])
+            if not rows:
+                errors.append("shortlist %s id %s does not resolve to a record/work unit" % (spath, ident))
+                continue
+            exact_rows = [d for d in record_dicts if ident in _record_tokens(d)]
+            if exact_rows and all(_is_duplicate_row(d) for d in exact_rows):
+                errors.append("shortlist %s references non-representative/duplicate row %s" % (spath, ident))
+                continue
+            layers = _unit_layers(unit)
+            if 2 in layers and 0 not in layers:
+                errors.append("shortlist %s includes excluded/non-eligible work %s" % (spath, ident))
+            elif not layers:
+                errors.append("shortlist %s includes unjudged work %s" % (spath, ident))
+            elif 0 not in layers and 1 not in layers:
+                errors.append("shortlist %s includes work with no eligible decision %s" % (spath, ident))
+            elif 0 not in layers:
+                warnings.append("shortlist %s includes indirect/background/pending work %s; confirm the case permits it" % (
+                    spath, ident))
+            elif 2 in layers:
+                errors.append("shortlist %s contains conflicting include/exclude representative rows for %s" % (
+                    spath, ident))
+        if eff_k is not None:
+            expected_min = min(int(eff_k), eligible_unit_count)
+            if len(sidents) < expected_min:
+                errors.append("shortlist %s has %d id(s) but at least %d eligible work(s) are required for k=%s" % (
+                    spath, len(sidents), expected_min, eff_k))
+            if len(sidents) > int(eff_k) and not (ties_allowed or case_full_list_allowed):
+                errors.append("shortlist %s has %d id(s) above k=%s without a shared-rank/full-list rule" % (
+                    spath, len(sidents), eff_k))
+        elif not sidents and eligible_unit_count:
+            warnings.append("shortlist %s is empty despite %d eligible work(s)" % (spath, eligible_unit_count))
 
     # ---- unknown DOIs ----
     input_text = json.dumps(intake, ensure_ascii=False)

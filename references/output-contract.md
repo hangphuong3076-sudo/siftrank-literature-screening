@@ -1,6 +1,6 @@
 # Output contract binding and result.json
 
-> **v1.2 note:** the default path is direct authoring; mirror `output_contract` as
+> **v1.3 note:** the default path is direct case-native authoring; mirror `output_contract` as
 > described in `SKILL.md`, then run `screen.py validate`. This document additionally
 > describes the optional pipeline's binder, which maps or coerces canonical field names
 > into the contract.
@@ -67,6 +67,39 @@ has no usable contract, and otherwise its fields are reported as non-binding
 `resource_required_fields`. JSON code blocks in an `execution-contract` are scanned for
 the same hints. This lets a runtime-provided interface example inform contract shape
 without silently screening its illustrative candidates.
+
+## 2b. Case-native Harbor interface (v1.3 primary path)
+
+`interface-example` and `execution-contract` are organizer resources; read the actual
+files under `/input` (including `resources`/`environment`) rather than only their
+previews. The output contract/JSON Schema in the case/task is binding. Where the
+contract is silent, an example result in `interface-example` can determine native field
+names, nested shapes, label fields, shortlist/ranking representation and required
+attributes. Its example rows/labels/values are illustrative and must never be screened
+or copied as answers. If example and contract conflict, follow the explicit contract or
+task requirement and record the choice in `assumptions`.
+
+For a native case, prefer:
+
+- one record per **input occurrence** (multiple search/query exports and duplicate
+  versions keep their own row and original id), even when a shortlist names only
+  deduplicated representative works;
+- a `shortlist`/native selection list of ordered canonical ids (or native objects)
+  containing only selected representatives, plus optional full `ranking`/ledger;
+- preserved `prior_labels`/opinions with their source pointers, and a separate final
+  decision per row;
+- `query_runs` (or native query fields) recording exact query, scope, hits and
+  omissions; query hits are independent from screening decisions;
+- `evidence` objects with a verbatim quote and a field path or source file/page/line
+  locator; numeric evidence includes the complete amount, unit and needed statistic;
+- counts for input occurrences, unique works, selected works, duplicates, pending,
+  excluded, query hits/omissions.
+
+Use an ordered `shortlist` of canonical record ids when no native example specifies
+otherwise. If a strict schema forbids extra keys, project into the contract's fields
+and keep the broader audit information in a contract-permitted field or attached
+audit file. The SDK's optional binder/validator are documented below; the primary
+case-native result must still be checked against the actual contract and source files.
 
 ## 3. Mapping order per field
 
