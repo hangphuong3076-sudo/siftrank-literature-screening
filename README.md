@@ -1,21 +1,22 @@
 # SiftRank — Evidence-Grounded Literature Screening & Explainable Ranking
 
-**Skill name:** `literature-screening-ranking` · **Version:** 1.3.0 · **Status:** usable
+**Skill name:** `literature-screening-ranking` · **Version:** 1.4.0 · **Status:** usable
 
 SiftRank turns a **finite candidate literature snapshot** into an auditable shortlist.
 It has a focused primary path and an optional deterministic audit pipeline:
 
-- **Primary path (v1.3, recommended):** the agent reads the **case-native resources**
-  (`interface-example`, `execution-contract`, `environment/resources.yaml`, source
-  files/PDFs) plus `/input/case.json` and `/input/task.md`, applies the case's labeling
-  standard and output contract, writes a full-coverage skeleton immediately, then
-  authors `/app/output/result.json` directly. Each input **occurrence** gets a row;
-  duplicates/versions are linked and a deduplicated ordered `shortlist` names selected
-  works. It records query hits/omissions, source-file/PDF evidence with page/line
-  locators, prior labels/conflicts, metric ordering when the case explicitly defines
-  it, and honest status/uncertainty. A loose, read-only `validate` command checks
-  contract fields, coverage, shortlist/ranking integrity, verbatim quotes, DOIs and
-  extracted-source text.
+- **Primary path (v1.4, recommended):** the agent reads `/input/case.json`,
+  `/input/task.md` and any native resources the case actually supplies, writes a
+  full-coverage skeleton immediately, then authors `/app/output/result.json` directly.
+It screens each unique version/work once against explicit required/priority criteria and
+  propagates the decision to every input **occurrence**; duplicates/versions are linked
+  and a deduplicated ordered `shortlist` names eligible representatives. A focused
+  second pass checks evidence-to-label consistency, bidirectional title traps and the
+  top-k/cutoff boundary. Source PDFs are read only where the record or task needs them.
+  Query hit/omission evidence, prior labels/conflicts and explicitly defined metric
+  ordering are supported. A loose `validate` command that never overwrites the result checks contract fields,
+  coverage, shortlist/ranking integrity, verbatim quotes, DOIs, source-file existence
+  and source-bound extracted text.
 - **Optional audited pipeline:** `prepare -> judgement cards -> assemble -> commit ->
   check` provides fixed weights, deterministic tier-first scoring, quote verification,
   counts, tie/k disclosure, a stability audit, contract binding and companion reports.
@@ -54,12 +55,18 @@ The task names four failure modes of literature triage:
    with field/char locator, a decision basis, a transparent score decomposition,
    explicit tier-first ordering, tie groups, boundary-tie disclosure, a stability audit
    and a review queue. The independent `check` re-reads the result and input.
-5. **Case-native delivery (v1.3)** — hidden cases may carry native `interface-example`/
+5. **Case-native delivery (v1.3, kept conditionally in v1.4)** — hidden cases may carry native `interface-example`/
    `execution-contract` resources, multiple query exports, repeated occurrences and
    source PDFs. The primary path follows the native shape, preserves every input
    occurrence separately from the deduplicated shortlist, keeps prior labels and query
    hit/omission evidence, and supports explicit metric/cutoff ordering instead of
    assuming a generic score is wanted.
+6. **Two-pass, evidence-first judgment (v1.4)** — each unique version/work gets a short
+   required/priority criteria check with a verbatim anchor; after the first complete
+   pass, a focused second pass re-checks cases both ways (title-keyword bait and
+   title-keyword misses), pending items that supplied evidence can already resolve, and
+   the top-k/cutoff boundary. Every correction is kept in `change_record`. This targets
+   label accuracy and verifiability rather than adding more output fields.
 
 What is fixed in scripts (so it is reproducible): input discovery, normalisation,
 criteria extraction/requiredness defaults, quote substring verification, dedupe
@@ -94,45 +101,63 @@ examples/example_bundle.json 6 synthetic cases (18-record main + empty + ties + 
 examples/README.md           example notes / commands
 ```
 
-18 text files, ~0.69 MB total, no binaries/symlinks, no `.jsonl` in the package. Python
+18 text files, ~0.75 MB total, no binaries/symlinks, no `.jsonl` in the package. Python
 3.9+ standard library only; no network, no model calls, no third-party packages.
 
 ## Quick start (runtime)
 
 ### Primary path: judge and write result.json directly
 
-1. Read `/input/case.json`, `/input/task.md`, and **all native resources/source files**:
-   `interface-example`, `execution-contract`, `environment/resources.yaml`, PDFs and
-   attachments. Extract PDF text with the provided tools into `/app/work/extracted/`
-   and retain page/line locators.
+1. Read `/input/case.json` and `/input/task.md`. Read native
+   `interface-example`/`execution-contract`/`environment/resources.yaml`/schema files
+   only if present; do not search `/app` for absent examples. Start from the supplied
+   title/abstract/metadata. Open PDFs/attachments when the abstract is missing or
+   insufficient, an exact value/source locator is required, the task asks for full-text
+   evidence, or the record is likely eligible / entering the shortlist / at a boundary
+   or conflict. For records already clearly failing a required criterion on the
+   abstract, full text can be skipped. Extract only the needed pages into
+   `/app/work/extracted/` with file/page/line locators.
 2. Enumerate every input **occurrence** across queries/exports/nested arrays; keep
    original ids and source/query positions. Immediately write a full-coverage skeleton
    to `/app/output/result.json`: real `case_id`, one entry per occurrence, native
    fields, `status="partial"`.
 3. Lock the native output fields, case labels, required/priority criteria, version
-   scopes, queries, k/cutoff/tie/metric rules. Judge each occurrence from actual
-   title/abstract/body/source text; use case labels verbatim. Every inclusion and
-   evidence-based exclusion gets a contiguous verbatim quote + field/source locator.
-4. Link duplicates/versions/companions with evidence (every input occurrence and
-   original id stays visible), keep prior labels/fixture provenance, and produce an
-   ordered deduplicated `shortlist` of selected representative works plus the full
-   ledger. Record query hits/omissions and explicit metric ordering if the case defines
-   them. Fill honest status, uncertainty, review queue, limitations and change records.
+   scopes, queries, k/cutoff/tie/metric rules. For each **unique version/work**, record a
+   required-criteria check with a verbatim anchor and decide once; assign that decision
+   and evidence to its duplicate occurrences. Use case labels verbatim; every inclusion
+   and evidence-based exclusion gets a contiguous verbatim quote + field/source locator.
+4. Do the focused second pass described in `SKILL.md` (evidence-to-label consistency,
+   bidirectional bait, pending resolution, top-k/cutoff). Link
+   duplicates/versions/companions with evidence (every input occurrence and original id
+   stays visible), keep prior labels/fixture provenance, and produce an ordered
+   deduplicated `shortlist` of eligible representatives plus the full ledger. Use k only
+   if the case gives one; otherwise include all eligible representatives in order. Record
+   query hits/omissions and explicit metric ordering if the case defines them. Fill
+   honest status, uncertainty, review queue, limitations and change records.
 5. Optionally run the loose validator and fix structural errors:
 
 ```bash
 python3 /skills/weekly-skill/scripts/screen.py validate
 ```
 
-`validate` re-reads actual input, extracted text under `work/extracted/`, and the final
-`result.json`; it never overwrites the result. It checks native contract field names,
-all occurrence IDs, shortlist/ranking IDs, per-include evidence, and whether
-`source_file` references exist under `input/` or `work/`. It does **not** prove that a
-quote came from a particular page, or bind a sentence in a shared extracted text to one
-candidate's file; verify those locators/attribution against the actual sources.
-It does not OCR PDFs or judge semantics: do not replace real source quotes just because
-the validator cannot parse a PDF; the native source/contract check wins. The complete
-agent protocol is in **`SKILL.md`**.
+`validate` reads the actual input, extracted text under `work/extracted/`, and the final
+`result.json`; it **never overwrites the result**, though it writes its own report to
+`work/direct_validate.json`. It checks native contract field names, all occurrence IDs,
+shortlist/ranking IDs, per-include evidence, and that `source_file`/source-locator
+references exist under `input/` or `work/`. When a record declares a document, quotes
+are matched to that document's supplied text or to an extracted file whose basename
+corresponds to it (prefix collisions, same-name files in another path, an explicit
+item source that conflicts with the record union, and a locator pointing at another
+candidate's field are not silently accepted). A quote absent from matching source text
+is an error even if the same words occur elsewhere; with no `k`, `shortlist` must contain
+all eligible representatives (duplicate-only rows do not count as eligible works). A
+PDF-only source with no extracted text remains a manual page check (warning), not a
+fabricated verification. If an input candidate names a missing source file, the result
+must disclose it or mark partial/failed; otherwise the declared completion is flagged.
+The validator cannot prove
+the page number or semantic meaning; verify those in the original source. It does not
+OCR PDFs: do not replace real source quotes just because it cannot parse a PDF. The
+complete agent protocol is in **`SKILL.md`**.
 
 ### Optional audited pipeline
 
@@ -191,7 +216,7 @@ which creates its own temp dirs and does not shell out.)
 | `assemble` | verify cards/quotes; compute tiers/scores/ranks/tie groups/stability/counts/conflicts/review queue; bind contract; write **work** proposals and preview audit (never final `result.json`) |
 | `commit [--force]` | write reviewed `result.json` + report/review/evidence/contract_report/audit to `/app/output`; protects an existing result unless `--force` (a refused overwrite keeps the complete proposal in `result.proposed.json` + `proposed/`, leaving old result and companions untouched) |
 | `check [--json]` | independent re-check of committed `result.json` against input/contract/evidence; exit 0 pass, 1 errors |
-| `validate [--json] [--result PATH]` | loose read-only validation of a directly authored `result.json`: contract required fields (exact names)/types/enums/null/strict extra-field checks/companion file hints, every input occurrence represented by a record object with a decision, `shortlist`/ranking layers/alias duplicates/record-decision consistency/k/priority_zone, verbatim quotes (including text extracted under `work/extracted/`) and ownership/field/locator checks, per-include evidence, swapped/unknown DOIs, plus warnings for missing uncertainty/change records/research question; exit 0 pass, 1 errors; writes `work/direct_validate.json` |
+| `validate [--json] [--result PATH]` | loose validation of a directly authored `result.json` that never overwrites it (writes only `work/direct_validate.json`): contract required fields (exact names)/types/enums/null/strict extra-field checks/companion file hints, every input occurrence represented by a record object with a decision, `shortlist`/ranking layers/alias duplicates/record-decision consistency/k/priority_zone, no-k shortlist set equal to eligible representatives (duplicate-only groups excluded), full-coverage/verbatim/source-attribution checks (supplied or extracted text; prefix/path collisions, explicit-item-vs-record source conflicts and locator wrong-owner are errors; empty/missing declarations are flagged; unextracted PDF-only sources stay warnings), per-include evidence, swapped/unknown DOIs, plus warnings for missing uncertainty/change records/research question; exit 0 pass, 1 errors |
 
 ## Input formats
 
@@ -341,13 +366,19 @@ practice. Full references with URLs are in `references/method.md` §12.
 
 ## Maintenance
 
-- Version: `1.3.0` — case-native primary path (interface-example/execution-contract,
-  per-occurrence records, deduplicated shortlist, query ledgers, source-file/PDF
-  evidence, prior labels, explicit metric/cutoff ordering) while retaining the optional
-  audited pipeline. v1.0.0 scored 65.0/100; v1.1.0 scored 62.6667; v1.2.0 (direct
-  authoring + loose validator) scored **72.0/100, rank 7 at the time of scoring**.
-  Public score trends and the v1.3 rationale are recorded in `SUBMISSION.md` and
-  `CHANGELOG.md`.
+- Version: `1.4.0` — evidence-first two-pass primary path. Keeps the v1.3 native
+  interface/occurrence/shortlist/query/source/metric capabilities when the case defines
+  them, restores a transparent five-facet tie-break score, screens each unique version
+  once against explicit required/priority criteria (duplicate exports inherit; different
+  versions may differ), and includes all eligible representatives when no k is stated.
+  It also binds supplied/extracted quotes to a record's declared source file where
+  matching text exists; unextracted PDFs remain manual page checks.
+  The optional audited pipeline remains. Actual platform results: v1.0.0 **65.0**;
+  v1.1.0 **62.6667**; v1.2.0 **72.0** (rank 7 at scoring); v1.3.0 **71.0**. v1.3 did not
+  improve the observed score (causal attribution is untested). v1.4 therefore uses the
+  direct workflow associated with the observed 72.0 result and adds conditional native
+  features plus a second-pass check; it does not claim a proven causal gain.
+  Score history and rationale are in `SUBMISSION.md` and `CHANGELOG.md`.
 - `CHANGELOG.md` records changes; weights/batch size in `assets/config.json`; thresholds
   are constants in `scripts/lit_screen.py` (`dedupe_analysis`, `derive_record_decision`)
   and documented in `references/method.md`.

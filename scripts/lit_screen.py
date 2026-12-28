@@ -2796,7 +2796,7 @@ def format_packet(intake: Dict[str, Any], config: Optional[Dict[str, Any]] = Non
     L: List[str] = []
     L.append("# SiftRank screening packet")
     L.append("")
-    L.append("> **v1.3 primary path:** read the case-native `interface-example`/`execution-contract`/source files and `/input/case.json` + `/input/task.md`, then write `/app/output/result.json` directly (see `SKILL.md`). Keep one record per input occurrence, a deduplicated ordered shortlist, queries and source-grounded evidence. The judgment cards / `assemble` / `commit` / `check` steps at the end are the **optional audited pipeline**; they are not required. Case standards and the native output contract always take precedence.")
+    L.append("> **v1.4 primary path:** read `/input/case.json` + `/input/task.md` and any native `interface-example`/`execution-contract`/source material the task requires, then write `/app/output/result.json` directly (see `SKILL.md`). Screen each unique work once, keep a row for every input occurrence, use a deduplicated ordered shortlist, and ground evidence in the source. The judgment cards / `assemble` / `commit` / `check` steps at the end are the **optional audited pipeline**; they are not required. Case standards and the native output contract always take precedence.")
     L.append("")
     L.append("- case_id: `%s` (source: %s)" % (intake.get("case_id"), intake.get("case_id_source")))
     L.append("- skill: `siftrank %s`; schema `%s`" % (config.get("version", VERSION), SCHEMA))
@@ -2804,7 +2804,7 @@ def format_packet(intake: Dict[str, Any], config: Optional[Dict[str, Any]] = Non
         len(intake.get("candidates", [])), intake.get("counts", {}).get("files_total", 0),
         intake.get("k"), intake.get("k_source")))
     if "default" in str(intake.get("k_source") or "").lower():
-        L.append("- k note: the k above is the audited pipeline's default. For the v1.3 direct path, use an explicit k when the case/task provides it; if the task asks for the full eligible list, do not cap it; only if both k and a full-list rule are absent, use the top 20% of ranked works (at least 1) and say so in `assumptions`.")
+        L.append("- k note: the k above is the audited pipeline's default. For the v1.4 direct path, use k only when the case/task/native contract provides it; if the task asks for the full eligible list or gives no k, do not impose a 20% cap: order and include all eligible representatives in `shortlist`, and say so in `assumptions`/`ranking_rules`.")
     L.append("- output contract (%s): %s" % (
         "machine-readable" if intake.get("contract_summary", {}).get("present") else "not machine-readable / absent",
         ", ".join("`%s`" % f for f in intake.get("contract_summary", {}).get("required_fields", [])) or "(none detected)"))
@@ -2916,7 +2916,7 @@ def format_packet(intake: Dict[str, Any], config: Optional[Dict[str, Any]] = Non
             r["rid"], str(r.get("id") or "")[:30], r.get("year") or "", r.get("kind", ""),
             (r.get("title") or "_(missing title)_").replace("|", "\\|")[:160], ",".join(flags)))
     L.append("")
-    L.append("## Optional audited pipeline: judgment cards (not needed for the v1.3 direct path)")
+    L.append("## Optional audited pipeline: judgment cards (not needed for the v1.4 direct path)")
     L.append("")
     L.append("1. For each batch run: `python3 /skills/weekly-skill/scripts/screen.py show --work /app/work --batch N` (or `--next`).")
     L.append("2. Write one JSON file per batch under `%s/judgments.d/batch-NN.json`." % intake.get("work_dir", "/app/work"))

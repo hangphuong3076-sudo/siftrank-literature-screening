@@ -2759,11 +2759,16 @@ _NON_EVIDENCE_KEYS = {
 }
 
 
-def _evidence_materials_text(input_dir: Path, intake: Dict[str, Any],
-                             work_dir: Optional[Path] = None) -> str:
-    """Text from supplied material files that may legitimately ground an
-    evidence quote, excluding case/task/gold/standard/contract files and
-    reference-like subtrees.  Candidate records are verified separately."""
+def _evidence_material_sources(input_dir: Path, intake: Dict[str, Any],
+                               work_dir: Optional[Path] = None) -> List[Tuple[str, str]]:
+    """Return (path-key, text) for supplied materials that may ground a quote.
+
+    Keys are lower-case relative paths for input files and ``work/...`` paths
+    for agent-extracted text.  Case/task/interface/standard/gold files are
+    excluded; candidate records are verified separately.  Keeping the
+    per-file pieces lets the validator bind a candidate's declared
+    ``source_file`` to its own extracted text instead of accepting a quote
+    from any unrelated text file."""
     input_dir = Path(input_dir)
     case_file = str(intake.get("case_file") or "case.json").replace("\\", "/")
     task_rel = str(intake.get("task_md_rel") or "task.md").replace("\\", "/")
@@ -2782,7 +2787,7 @@ def _evidence_materials_text(input_dir: Path, intake: Dict[str, Any],
             return [strip_refs(v) for v in o]
         return o
 
-    parts: List[str] = []
+    parts: List[Tuple[str, str]] = []
     try:
         for p in input_dir.rglob("*"):
             if not p.is_file():
@@ -2797,10 +2802,10 @@ def _evidence_materials_text(input_dir: Path, intake: Dict[str, Any],
             if p.suffix.lower() == ".json":
                 obj, err = load_json_file(p)
                 if not err and isinstance(obj, (dict, list)):
-                    parts.append(json.dumps(strip_refs(obj), ensure_ascii=False))
+                    parts.append((rel, json.dumps(strip_refs(obj), ensure_ascii=False)))
             else:
                 try:
-                    parts.append(p.read_text(encoding="utf-8", errors="ignore"))
+                    parts.append((rel, p.read_text(encoding="utf-8", errors="ignore")))
                 except Exception:
                     pass
     except Exception:
@@ -2818,12 +2823,20 @@ def _evidence_materials_text(input_dir: Path, intake: Dict[str, Any],
                     if p.is_file() and p.suffix.lower() in {".txt", ".md", ".markdown"} \
                             and p.stat().st_size <= 8_000_000:
                         try:
-                            parts.append(p.read_text(encoding="utf-8", errors="ignore"))
+                            rel = str(p.relative_to(wd)).replace("\\", "/").lower()
+                            parts.append(("work/" + rel, p.read_text(encoding="utf-8", errors="ignore")))
                         except Exception:
                             pass
             except Exception:
                 pass
-    return "\n".join(parts)
+    return parts
+
+
+def _evidence_materials_text(input_dir: Path, intake: Dict[str, Any],
+                             work_dir: Optional[Path] = None) -> str:
+    """Joined text of supplied materials; see _evidence_material_sources."""
+    return "\n".join(text for _key, text in _evidence_material_sources(
+        input_dir, intake, work_dir=work_dir))
 
 
 def _token_strings(v: Any) -> List[str]:
@@ -3337,7 +3350,8 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
             errors.append("result names companion file %r at %s but it is missing in output" % (fn, _path))
 
     # ---- traverse the result: IDs, titles, DOIs and evidence quotes ----
-    raw_materials_norm = norm_space(_evidence_materials_text(input_dir, intake, work_dir=work_dir)).lower()
+    material_sources = _evidence_material_sources(input_dir, intake, work_dir=work_dir)
+    raw_materials_norm = norm_space("\n".join(t for _k, t in material_sources)).lower()
     doi_values = set()
     record_dicts: List[Dict[str, Any]] = []
     quote_issues: List[Dict[str, Any]] = []
@@ -3383,15 +3397,143 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
             return None, False
         return None, True
 
+    locator_file_re = re.compile(
+        r"[A-Za-z0-9_./\\ -]+?\.(?:pdf|txt|md|markdown|docx|doc|html?|json|jsonl|csv|tsv)",
+        flags=re.I)
+
+    def locator_file_refs(text: Any) -> List[str]:
+        """File-like tokens in a locator, tolerant of spaces in real filenames
+        (e.g. ``materials/my paper.pdf p.1``) but not of citation prose."""
+        out: List[str] = []
+        for m in locator_file_re.finditer(str(text or "")):
+            ref = m.group(0).strip(" \t\r\n,;()[]")
+            if ref:
+                out.append(ref)
+        return out
+
+    def source_refs_in(obj: Any) -> List[str]:
+        """Declared document references, not the data-file a record was parsed from."""
+        refs: List[str] = []
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                kn = _snake_field(k)
+                if kn in {"source_file", "source_files", "evidence_file", "source_pdf",
+                          "source_pdfs", "pdf", "pdf_file", "attachment", "attachments",
+                          "material_file", "material_files", "document"}:
+                    refs.extend(_token_strings(v))
+                elif kn in {"source_locator", "locator"}:
+                    for x in _token_strings(v):
+                        refs.extend(locator_file_refs(x))
+        return refs
+
+    def ref_basename(ref: str) -> str:
+        r = str(ref).split("#", 1)[0].strip().replace("\\", "/").lower()
+        return r.rsplit("/", 1)[-1]
+
+    data_exts = {".json", ".jsonl", ".csv", ".tsv", ".bib", ".ris", ".yaml", ".yml"}
+
+    def ref_basename_match(ref: str, key: str) -> bool:
+        """Match the source basename, not arbitrary shared prefixes.
+
+        ``paper.pdf`` matches ``paper.txt`` / ``paper.pdf.txt`` /
+        ``paper_pages_1-3.txt`` but not ``paper-other.txt`` or
+        ``paperA-supplement...``.  This prevents a different paper whose
+        name merely starts with the same characters from grounding a quote.
+        """
+        rb = ref_basename(ref)
+        if not rb:
+            return False
+        kb = key.rsplit("/", 1)[-1].lower()
+        if rb == kb:
+            return True
+        rs = Path(rb).stem.lower()
+        ks = Path(kb).stem.lower()
+        if rs and rs == ks:
+            return True
+        if kb.startswith(rb + ".") and Path(kb).suffix.lower() in {
+                ".txt", ".md", ".markdown", ".text"}:
+            return True
+        if not rs or not kb.startswith(rs):
+            return False
+        rest = kb[len(rs):]
+        if not rest or rest[0] not in "._- ":
+            return False
+        token = re.split(r"[._\-\s]", rest.lstrip("._- "), maxsplit=1)[0]
+        return bool(re.match(r"^(?:pages?|p|extracted|extract|ocr|fulltext|full|text|"
+                             r"content|parsed|src|source)\d*$", token))
+
+    def keys_matching_ref(ref: str) -> List[str]:
+        base = [key for key, _text in material_sources if ref_basename_match(ref, key)]
+        if not base:
+            return []
+        raw_path = str(ref).split("#", 1)[0].strip().replace("\\", "/").lower()
+        while raw_path.startswith("./"):
+            raw_path = raw_path[2:]
+        for prefix in ("/input/", "input/", "/app/input/", "app/input/"):
+            if raw_path.startswith(prefix):
+                raw_path = raw_path[len(prefix):]
+                break
+        if "/" in raw_path:
+            path_matches: List[str] = []
+            for key in base:
+                lk = key.lower()
+                if lk == raw_path or lk.endswith("/" + raw_path):
+                    path_matches.append(key)
+                    continue
+                for prefix in ("work/extracted/", "work/sources/", "work/extracted-text/"):
+                    if lk.startswith(prefix) and lk[len(prefix):] == raw_path:
+                        path_matches.append(key)
+                        break
+            if path_matches:
+                return path_matches
+            if len(base) == 1:
+                return base
+            return []
+        return base
+
+    def is_document_ref(ref: str) -> bool:
+        b = ref_basename(ref)
+        if not b:
+            return False
+        ext = Path(b).suffix.lower()
+        if ext in data_exts:
+            return False
+        if ext in {".pdf", ".txt", ".md", ".markdown", ".doc", ".docx", ".html", ".htm"}:
+            return True
+        # Extensionless references (e.g. "paperA" or "fulltext") count only when
+        # they resolve to an extracted/supplied material key.
+        return bool(keys_matching_ref(ref))
+
     def check_quote(q: str, local: Optional[List[Dict[str, Any]]], path: str, soft: bool,
-                    owner_matched: bool, field_hint: str = "", has_context: bool = False) -> None:
+                    owner_matched: bool, field_hint: str = "", has_context: bool = False,
+                    source_refs: Optional[List[str]] = None,
+                    explicit_refs: Optional[List[str]] = None) -> None:
         nonlocal quote_total, quote_verified, quote_soft, raw_quotes_verify_failed
         q2 = str(q or "").strip()
         if not q2:
             return
+        q_norm = norm_space(q2).lower()
         quote_total += 1
         if soft:
             quote_soft += 1
+
+        def doc_refs_from(items: List[str]) -> List[str]:
+            out: List[str] = []
+            for r in items:
+                if is_document_ref(r) and r not in out:
+                    out.append(r)
+            return out
+
+        def bound_info_for(items: List[str]) -> Tuple[set, str]:
+            keys = set()
+            for r in items:
+                keys.update(keys_matching_ref(r))
+            texts = [text for key, text in material_sources if key in keys]
+            return keys, (norm_space("\n".join(texts)).lower() if texts else "")
+
+        explicit_doc_refs = doc_refs_from(list(explicit_refs or []))
+        explicit_bound_keys, explicit_bound = (
+            bound_info_for(explicit_doc_refs) if explicit_doc_refs else (set(), ""))
         pools: List[Tuple[str, List[Dict[str, Any]]]] = []
         if local is not None:
             pools.append(("context", local))
@@ -3404,11 +3546,12 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
                 except Exception:
                     ver = {"verified": False}
                 if ver.get("verified"):
-                    quote_verified += 1
+                    ownership_error = False
                     if label != "context" and has_context:
                         if owner_matched:
                             quote_issues.append({"path": path, "quote": q2[:180], "severity": "error",
                                                  "issue": "quote verifies against a different input record than its owner (add member_ids for merged versions)"})
+                            ownership_error = True
                         else:
                             warnings.append("quote at %s verifies against an input record but its owner context could not be mapped (add the input id/member_ids)" % path)
                     if hint and not soft:
@@ -3419,10 +3562,62 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
                         elif actual != hint:
                             warnings.append("quote at %s is declared from field %r but actually verified in %r" % (
                                 path, field_hint, actual or "unknown"))
+                    if explicit_doc_refs and explicit_bound_keys and q_norm not in explicit_bound:
+                        quote_issues.append({
+                            "path": path, "quote": q2[:180], "severity": "error",
+                            "issue": "quote verifies in candidate text but is not in the text bound to "
+                                     "declared source_file(s) %s; fix source attribution or the quote"
+                                     % ", ".join(explicit_doc_refs[:3])})
+                    else:
+                        if not ownership_error:
+                            quote_verified += 1
                     return
         # Not in any candidate.  Only non-case/non-gold material files can
         # ground it; reference-like subtrees and standards are excluded.
-        found_raw = bool(raw_materials_norm) and norm_space(q2).lower() in raw_materials_norm
+        refs: List[str] = list(source_refs or [])
+        if not refs:
+            refs = list(explicit_refs or [])
+        doc_refs = doc_refs_from(refs)
+        if not doc_refs:
+            # Candidate metadata can declare the source when the result record
+            # only repeats a data-file name or omits it.
+            for rec in (local or []):
+                refs.extend(source_refs_in(rec))
+                extra = rec.get("extra") if isinstance(rec, dict) else None
+                if isinstance(extra, dict):
+                    refs.extend(source_refs_in(extra))
+            doc_refs = doc_refs_from(refs)
+        bound_keys, bound_norm = bound_info_for(doc_refs) if doc_refs else (set(), "")
+        found_raw = bool(raw_materials_norm) and q_norm in raw_materials_norm
+        if doc_refs:
+            if bound_keys and q_norm in bound_norm:
+                # A quote from the extracted text of the document this record
+                # declares is grounded evidence, not an unrelated raw hit.
+                quote_verified += 1
+                return
+            if bound_keys:
+                # We have text for the declared source (supplied text or its
+                # extracted copy).  A quote absent from it is not excused by
+                # the same words appearing in some other material.
+                quote_issues.append({
+                    "path": path, "quote": q2[:180], "severity": "error",
+                    "issue": ("quote is not in the text bound to source_file(s) %s; it appears in "
+                              "other material; fix attribution or the quote"
+                              % ", ".join(doc_refs[:3])) if found_raw else
+                             ("quote is not in the text bound to source_file(s) %s; verify the quote "
+                              "or its source" % ", ".join(doc_refs[:3]))})
+                return
+            if found_raw:
+                warnings.append(
+                    "quote at %s occurs in supplied/extracted material but not in the text bound "
+                    "to this record's source_file(s) %s; verify attribution"
+                    % (path, ", ".join(doc_refs[:3])))
+            else:
+                warnings.append(
+                    "quote at %s is not verified against parsed record text or extracted text for "
+                    "source_file(s) %s; verify the page/line locator in the original document"
+                    % (path, ", ".join(doc_refs[:3])))
+            return
         if soft:
             quote_issues.append({"path": path, "quote": q2[:180], "severity": "warning",
                                  "issue": "soft evidence text is not a verbatim input substring"})
@@ -3435,7 +3630,24 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
         quote_issues.append({"path": path, "quote": q2[:180], "severity": "error",
                              "issue": "quote is not a substring of any candidate or input text"})
 
-    def walk(obj: Any, path: str, ctx_ids: Optional[List[str]], ctx_title: str, depth: int = 0) -> None:
+    def check_locator_owner(obj: Any, local: Optional[List[Dict[str, Any]]], path: str) -> None:
+        if not isinstance(obj, dict) or local is None:
+            return
+        loc = obj.get("source_locator") or obj.get("locator")
+        if not isinstance(loc, str) or not any(_quote_key(_snake_field(k)) for k in obj.keys()):
+            return
+        lm = re.search(r"candidates\[(\d+)\]", loc, flags=re.I)
+        if lm and int(lm.group(1)) < len(candidates):
+            referenced = candidates[int(lm.group(1))]
+            if not any(c is referenced for c in local):
+                quote_issues.append({
+                    "path": path + ".source_locator", "quote": loc[:180],
+                    "severity": "error",
+                    "issue": "source_locator points to candidates[%s], which is not this "
+                             "evidence owner's input record; fix locator ownership" % lm.group(1)})
+
+    def walk(obj: Any, path: str, ctx_ids: Optional[List[str]], ctx_title: str,
+             ctx_refs: Optional[List[str]] = None, depth: int = 0) -> None:
         nonlocal quote_total
         if depth > 40 or quote_total > 5000:
             return
@@ -3444,7 +3656,10 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
             title = _owner_title(obj)
             cur_ids = ids or (ctx_ids or [])
             cur_title = title or (ctx_title or "")
+            obj_refs = source_refs_in(obj)
+            cur_refs = obj_refs or (ctx_refs or [])
             local, owner_matched = match_context(cur_ids, cur_title)
+            check_locator_owner(obj, local, path)
             for k, v in obj.items():
                 kn = _snake_field(k)
                 kl = str(k).lower()
@@ -3453,14 +3668,33 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
                         if isinstance(x, str) and _looks_like_doi(x):
                             doi_values.add(_norm_doi_token(x))
                 if _quote_key(kn):
+                    # An ``evidence`` list/object can carry a different
+                    # source_file per item.  Walk each item separately so the
+                    # quote is bound to that item's own document reference.
+                    if kn in _Q_SOFT and isinstance(v, (list, dict)) and (
+                            isinstance(v, dict) or any(isinstance(x, dict) for x in v)):
+                        items = v if isinstance(v, list) else [v]
+                        for i, item in enumerate(items):
+                            own_refs = source_refs_in(item) if isinstance(item, dict) else []
+                            item_refs = own_refs if own_refs else list(cur_refs or [])
+                            if isinstance(item, dict):
+                                check_locator_owner(item, local,
+                                                    path + "." + str(k) + "[" + str(i) + "]")
+                            for q, soft, hint in _quote_values(kn, item):
+                                check_quote(q, local, path + "." + str(k) + "[" + str(i) + "]",
+                                            soft, owner_matched, hint,
+                                            has_context=bool(cur_ids or cur_title),
+                                            source_refs=item_refs, explicit_refs=own_refs)
+                        continue
                     for q, soft, hint in _quote_values(kn, v):
                         check_quote(q, local, path + "." + str(k), soft, owner_matched, hint,
-                                    has_context=bool(cur_ids or cur_title))
+                                    has_context=bool(cur_ids or cur_title), source_refs=cur_refs,
+                                    explicit_refs=obj_refs)
                     continue
-                walk(v, path + "." + str(k), cur_ids, cur_title, depth + 1)
+                walk(v, path + "." + str(k), cur_ids, cur_title, cur_refs, depth + 1)
         elif isinstance(obj, list):
             for i, v in enumerate(obj):
-                walk(v, path + "[" + str(i) + "]", ctx_ids, ctx_title, depth + 1)
+                walk(v, path + "[" + str(i) + "]", ctx_ids, ctx_title, ctx_refs, depth + 1)
 
     walk(result, "$", None, "")
     errors.extend("quote issue: %s (%s)" % (x["issue"], x["path"]) for x in quote_issues if x["severity"] == "error")
@@ -3515,6 +3749,11 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
                 for k, v in cur.items():
                     kn = _snake_field(k)
                     if _quote_key(kn):
+                        if kn == "evidence":
+                            vals = [v] if isinstance(v, str) else (v if isinstance(v, list) else [])
+                            for x in vals:
+                                if isinstance(x, str) and x.strip():
+                                    out.append(x)
                         for q, soft, _hint in _quote_values(kn, v):
                             if not soft and isinstance(q, str) and q.strip():
                                 out.append(q)
@@ -3537,6 +3776,7 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
                         if not str(c.get("id") or "").strip() and _looks_like_doi(c.get("doi") or "")}
     all_dicts = _all_dicts(result)
     missing_source_refs = set()
+    missing_locator_refs = set()
     for _d in all_dicts:
         for _k in ("source_file", "source_files", "evidence_file"):
             if _k not in _d:
@@ -3552,8 +3792,66 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
                 ]
                 if not any(_x.exists() and _x.is_file() for _x in _cands):
                     missing_source_refs.add(_sf)
+        for _k in ("source_locator", "locator"):
+            if _k not in _d:
+                continue
+            for _txt in _token_strings(_d.get(_k)):
+                if "://" in _txt:
+                    continue
+                for _sf in locator_file_refs(_txt):
+                    _sf = _sf.split("#", 1)[0].strip().lstrip("./")
+                    if not _sf or re.match(r"^[a-z]+://", _sf, flags=re.I):
+                        continue
+                    _p = Path(_sf)
+                    _cands = [_p] if _p.is_absolute() else [
+                        input_dir / _p, input_dir / _p.name, work_dir / _p,
+                        work_dir / _p.name, work_dir / "extracted" / _p.name,
+                    ]
+                    if not any(_x.exists() and _x.is_file() for _x in _cands):
+                        missing_locator_refs.add(_sf)
     for _sf in sorted(missing_source_refs):
         errors.append("referenced source_file does not exist in input/work: %s" % _sf)
+    for _sf in sorted(missing_locator_refs):
+        errors.append("source_locator references a file that does not exist in input/work: %s" % _sf)
+    # Input candidates can also declare a source documents.  A missing source is
+    # acceptable only if the result does not claim an unqualified completion
+    # (mark partial/failed or name the missing material in the limitations).
+    input_missing_refs = set()
+    for _rec in candidates:
+        _objs = [_rec]
+        if isinstance(_rec.get("extra"), dict):
+            _objs.append(_rec["extra"])
+        for _obj in _objs:
+            for _sf in source_refs_in(_obj):
+                _sf = str(_sf).split("#", 1)[0].strip()
+                if not _sf or re.match(r"^[a-z]+://", _sf, flags=re.I):
+                    continue
+                if not re.search(r"\.[A-Za-z0-9]{1,8}$", _sf):
+                    continue
+                _p = Path(_sf)
+                _cands = [_p] if _p.is_absolute() else [
+                    input_dir / _p, input_dir / _p.name, work_dir / _p,
+                    work_dir / _p.name, work_dir / "extracted" / _p.name,
+                ]
+                if not any(_x.exists() and _x.is_file() for _x in _cands):
+                    input_missing_refs.add(_sf)
+    if input_missing_refs:
+        _result_status = ""
+        if isinstance(result, dict):
+            for _sk in ("status", "run_status", "screening_status", "result_status"):
+                if isinstance(result.get(_sk), str):
+                    _result_status = result[_sk].strip().lower()
+                    break
+        _result_text = json.dumps(result, ensure_ascii=False, default=str).lower()
+        for _sf in sorted(input_missing_refs):
+            _acknowledged = _sf.lower() in _result_text or Path(_sf).name.lower() in _result_text
+            if _acknowledged or "partial" in _result_status or "failed" in _result_status:
+                warnings.append("input candidate references a missing source file (%s); "
+                                "only the available text can be verified" % _sf)
+            else:
+                errors.append("input candidate references a missing source file (%s) but the "
+                              "result claims %r without disclosing it; verify the source or mark "
+                              "partial/uncertainty" % (_sf, _result_status or "completion"))
     record_dicts = []
     seen_records = set()
 
@@ -3862,7 +4160,36 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
         for d in all_dicts
     )
     if not rank_lists and candidates and not empty_rank_container:
-        errors.append("no ranked list found; the deliverable must include an explainable priority ranking")
+        contract_names = (list(contract_info.get("required_fields") or [])
+                          + list(contract_info.get("optional_fields") or [])
+                          + list((contract_info.get("field_specs") or {}).keys()))
+        contract_mentions_rank = any(
+            any(tok in _snake_field(n) for tok in ("rank", "shortlist", "order", "priorit",
+                                                   "top_k", "topk"))
+            for n in contract_names)
+        record_has_rank = any(
+            any(_snake_field(k) in {"rank", "rank_no", "rank_position", "ranking",
+                                    "priority_rank", "priority_order", "selected_order"}
+                for k in d)
+            for d in record_dicts)
+        task_text = ""
+        for _tp in (input_dir / str(intake.get("task_md_rel") or "task.md"),
+                    input_dir / "task.md"):
+            if _tp.exists() and _tp.is_file():
+                try:
+                    task_text = _tp.read_text(encoding="utf-8", errors="ignore")
+                    break
+                except Exception:
+                    pass
+        task_mentions_rank = bool(re.search(r"排序|排名|shortlist|priority|\brank(?:ing|ed)?\b|优先",
+                                            task_text, flags=re.I))
+        if contract_mentions_rank or record_has_rank:
+            errors.append("no ranked list found; the deliverable must include an explainable priority ranking")
+        else:
+            warnings.append(
+                "no ranked list or per-record rank field found; the native contract may encode order "
+                "another way%s, but state the ordering rule explicitly" %
+                (" (the task text mentions ranking)" if task_mentions_rank else ""))
     if ranking_errors:
         errors.extend("ranking: " + x for x in ranking_errors)
 
@@ -3906,7 +4233,12 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
             errors.append("result declares k=%s but the case/task explicitly specifies k=%s" % (result_k, k_expected))
     eff_k = result_k if result_k is not None else (k_expected if k_explicit else None)
     if eff_k is None:
-        warnings.append("no k/top_k declared in the result; state the review-first cutoff or explain the default")
+        has_shortlist = any(
+            any(_snake_field(k) in _SHORTLIST_KEYS and isinstance(v, list) for k, v in d.items())
+            for d in all_dicts)
+        if not has_shortlist:
+            warnings.append("no k/top_k or explicit shortlist declared; state how the review-first "
+                            "selection/cutoff was chosen (v1.4 default: all eligible representatives)")
     primary_rank = None
     if rank_lists:
         explicit = {"ranking", "rankings", "ranked_candidates", "ranked_records", "ranked_papers",
@@ -3959,7 +4291,13 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
 
     def _unit_layers(unit: str) -> set:
         rows = unit_records.get(unit, [])
-        reps = [d for d in rows if not _is_duplicate_row(d)] or rows
+        # A duplicate-only group is not an eligible work unit of its own; its
+        # canonical representative is counted elsewhere.  Do not fall back to
+        # duplicate rows here or every duplicate export would become a required
+        # shortlist member.
+        reps = [d for d in rows if not _is_duplicate_row(d)]
+        if not reps:
+            return set()
         vals = set()
         for d in reps:
             dec = _ranking_decision(d)
@@ -4019,8 +4357,19 @@ def validate_direct(input_dir: Path, work_dir: Path, out_dir: Path, config: Opti
             if len(sidents) > int(eff_k) and not (ties_allowed or case_full_list_allowed):
                 errors.append("shortlist %s has %d id(s) above k=%s without a shared-rank/full-list rule" % (
                     spath, len(sidents), eff_k))
-        elif not sidents and eligible_unit_count:
-            warnings.append("shortlist %s is empty despite %d eligible work(s)" % (spath, eligible_unit_count))
+        else:
+            eligible_units = {u for u in unit_records
+                              if 0 in _unit_layers(u) and 2 not in _unit_layers(u)}
+            selected_units = {alias_to_unit.get(i, i) for i in sidents} & eligible_units
+            missing = eligible_units - selected_units
+            if missing:
+                errors.append("shortlist %s omits %d eligible work(s) (%s); without an explicit k, "
+                              "v1.4 includes all eligible representatives" % (
+                                  spath, len(missing),
+                                  ", ".join(sorted(str(x) for x in missing)[:8])))
+            elif not sidents and eligible_unit_count:
+                warnings.append("shortlist %s is empty despite %d eligible work(s)" % (
+                    spath, eligible_unit_count))
 
     # ---- unknown DOIs ----
     input_text = json.dumps(intake, ensure_ascii=False)

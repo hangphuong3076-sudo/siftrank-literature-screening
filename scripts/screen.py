@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SiftRank command line entry point.
 
-v1.3 primary path: read case-native resources/source files, author `/app/output/result.json`
+v1.4 primary path: evidence-first direct authoring; read case-native resources/source files as needed, author `/app/output/result.json`
 directly and optionally run
 `validate`.  The original judgment-card pipeline remains available as an
 optional audited path.
@@ -75,7 +75,7 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     if intake.get("errors"):
         print("errors: " + "; ".join(intake["errors"][:8]))
     print("")
-    print("PRIMARY (v1.3): read the native interface-example/execution-contract/source files, %s and %s/packet.md (plus task.md); keep one record per input occurrence and a deduplicated shortlist; write %s/result.json directly." % (
+    print("PRIMARY (v1.4): read %s and %s/packet.md (plus task.md and native resources); screen unique works once, keep every input occurrence, and write %s/result.json directly. Use source PDFs only where needed." % (
         Path(args.input) / "case.json", args.work, args.out))
     print("  The judgement cards / assemble / commit / check flow is OPTIONAL (audited pipeline); see README.md.")
     print("  Optional direct self-check: python3 %s validate --input %s --work %s --out %s" % (
@@ -241,7 +241,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_check)
 
-    p = sub.add_parser("validate", help="loose input-grounded validation of a directly authored result.json (v1.3 focused path)")
+    p = sub.add_parser("validate", help="loose input-grounded validation of a directly authored result.json (v1.4 focused path)")
     p.add_argument("--input", default=DEFAULT_INPUT)
     p.add_argument("--work", default=DEFAULT_WORK)
     p.add_argument("--out", default=DEFAULT_OUT)

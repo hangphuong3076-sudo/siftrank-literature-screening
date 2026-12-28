@@ -1,6 +1,98 @@
 # Changelog — SiftRank
 
-## 1.3.0 — 2026-12-28 (case-native primary path)
+## 1.4.0 — 2026-12-28 (evidence-first two-pass; conditional native features)
+
+### Why this release
+
+Actual platform results: v1.0.0 **65.0**, v1.1.0 **62.6667**, v1.2.0 **72.0**,
+v1.3.0 **71.0**. The v1.3 case-native push (interface-example/execution-contract
+reading, occurrence rows, shortlist, query ledger, source files, prior labels,
+metric/cutoff ordering) was not followed by a higher score. This is one score
+observation, not proof of which instruction caused it; plausible costs were reading
+every resource/PDF up front, re-judging duplicate occurrences, replaying supplied
+queries, inventing a 20% shortlist when no k was stated, and dropping v1.2's explicit
+five-facet score used for tie-breaking. v1.4 restores the direct judgment workflow
+associated with the 72 observation and keeps native capabilities **only when the case defines them**, then
+spends the saved effort on a second-pass check.
+
+### Changed
+
+- **SKILL.md rewritten** (v1.4) around: read case/task, inspect native files only if
+  present, read candidate text first and PDFs/source only where needed; screen each
+  unique version/work once against **all** required eligibility conditions (never omit
+  or promote priority conditions; derive 2–6 only when the case gives none); propagate
+  the decision to duplicate exports of the same version, while different versions and
+  different reports of one study may have different labels; then do one focused second pass
+  (evidence-to-label, bidirectional title bait, pending resolution, top-k/cutoff).
+  The five-facet 0–2 score (explicit anchors, conflict penalty only for unresolved
+  conflicts) returns with a single stated fallback ordering when the case gives none.
+- **Shortlist/k:** explicit k is obeyed; "full eligible list" or no stated k now means
+  include all eligible representatives in order instead of a 20% cap. Reviewer flag:
+  the old default could truncate a required full list.
+- **Duplicate occurrences:** each occurrence still has a row, but the judgment is made
+  once per unique version and inherited by its duplicate exports; different versions
+  and different reports of one study are judged separately with the difference recorded.
+- **Queries:** use input-provided hit sets as facts; execute a local query only when the
+  task asks and it is reproducible on available fields; otherwise mark unresolved rather
+  than replaying or inventing hits.
+- **Source binding in validate:** extracted quotes are bound to the declared
+  `source_file` via supplied text or an extracted filename matching the source stem.
+  A quote not present in that bound source text is an error even if the same words
+  occur in another material; PDF-only sources without extracted text are reported as
+  manual page checks (warnings). Matching respects paths and rejects same-prefix
+  collisions, an explicit per-item source overrides a record-level source union, and
+  locators pointing at another candidate's field or a non-existent file are errors.
+  Empty supplied source files, missing input-declared sources not disclosed as
+  partial/failure, evidence strings, and native schemas without a ranking container are
+  handled. Field hints and per-item evidence source files are preserved.
+- **Validator full-set check:** when no k is stated, `shortlist` must contain all
+  eligible representatives; duplicate-only rows are not eligible works. This closes the
+  underfilled-no-k gap without treating duplicate exports as mandatory selections.
+- Version bumped to 1.4.0; CLI/intake messages and references updated. The optional
+  audited pipeline is unchanged and still not the primary path.
+
+### Tests added
+
+- Source-extracted quote for the declared `source_file` counts as verified.
+- Quote found only in unrelated extracted text is rejected when the declared source's
+  supplied or extracted text does not contain it (reviewer reproduction rerun).
+- Source-path/prefix collisions, explicit-item-vs-record source conflicts, locator
+  wrong-owner, empty supplied source text, and underfilled no-k shortlist are rejected;
+  a valid `native09` walkthrough with duplicate exports, version pairs, conflicts and a
+  real synthetic text PDF passes. Existing 128-check selftest, direct/regression/edge/
+  pollution/camel probes and pipeline compatibility still pass. A later technical
+  review's crash on an input-declared missing source and false missing-file error for a
+  space-containing locator filename were fixed; the wrong-attribution quote no longer
+  increments `verified`.
+- **Isolated blind run:** a fresh DSH subagent, given only a copy of this Skill and the
+  synthetic 9-occurrence native case (not the review result), produced 9/9 occurrence
+  coverage, labels matching the pre-written manual expectation 9/9, the same five
+  representative shortlist, and 45/45 verified hard quotes. It read P07's real text PDF
+  with pypdf and bound the extracted text to the original page. Strict schema and the
+  loose validator passed. This is a functional smoke test on invented data, not an
+  official case, a baseline comparison or score evidence.
+
+### Known limits
+
+No official hidden inputs, outputs or per-rubric scores were used. 80 is an aspirational
+target, not an established ceiling from the public data. Two independent read-only
+review passes of the v1.4 candidate were done; the final rubric review recommended
+submitting the corrected snapshot after fixes, and the final technical recheck on the
+`lit_output.py` hash returned READY with no remaining P1/P2 (no official platform score
+or official model rerun was claimed). The isolated blind run above used invented data,
+not the official cases. No base-vs-skill 12-run local experiment was run, so no causal
+gain is claimed. The validator still
+cannot prove page numbers or semantic meaning; the two-pass protocol is an agent
+procedure, not an independent second rater or inter-annotator agreement. A
+`source_file` that names a JSON/CSV query export is treated as data/raw input rather
+than a document source, so a quote there is not source-verified; PDFs with no extracted
+text stay warnings.
+
+## 1.3.0 — 2026-12-28 (submitted as attempt 185457; scored 71.0)
+
+**Outcome:** the platform returned **71.0** (`partial`), one point below v1.2's
+72.0 and below the then-public top of 74.33. The native-delivery hypothesis was
+therefore not supported by the score; v1.4 treats it as unproven and changes course.
 
 ### Why this release
 
@@ -70,8 +162,8 @@ shortlist, prior-label pointers, source bindings, `rank_metric`) was used as des
 evidence, not as an official contract: the organizer's `interface-example`/
 `execution-contract` were not publicly retrievable. v1.3 is therefore a general
 case-native adaptation, not a claim that those specific fields are hidden-case answer
-keys. A v1.3 platform score is not yet available; v1.2's actual 72.0 is the latest
-official result.
+keys. v1.3 ultimately scored 71.0; v1.2's 72.0 remained the best official result at
+that point.
 
 ### Known limitations
 

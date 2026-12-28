@@ -1,6 +1,6 @@
 # Judgment guide — how to fill the SiftRank cards
 
-> **v1.3 note:** the default path is direct case-native authoring described in `SKILL.md`; this
+> **v1.4 note:** the default path is direct evidence-first authoring described in `SKILL.md`; this
 > guide is for the optional audited pipeline (`prepare → cards → assemble → commit →
 > check`). Card labels are `keep/maybe/exclude`, and case-provided standards/labels
 > still override these defaults. Direct results are checked by `screen.py validate`,

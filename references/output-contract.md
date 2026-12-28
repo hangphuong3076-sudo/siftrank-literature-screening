@@ -1,6 +1,6 @@
 # Output contract binding and result.json
 
-> **v1.3 note:** the default path is direct case-native authoring; mirror `output_contract` as
+> **v1.4 note:** the default path is direct evidence-first authoring; mirror `output_contract` as
 > described in `SKILL.md`, then run `screen.py validate`. This document additionally
 > describes the optional pipeline's binder, which maps or coerces canonical field names
 > into the contract.
@@ -68,11 +68,13 @@ has no usable contract, and otherwise its fields are reported as non-binding
 the same hints. This lets a runtime-provided interface example inform contract shape
 without silently screening its illustrative candidates.
 
-## 2b. Case-native Harbor interface (v1.3 primary path)
+## 2b. Case-native Harbor interface (v1.3, retained conditionally in v1.4)
 
-`interface-example` and `execution-contract` are organizer resources; read the actual
-files under `/input` (including `resources`/`environment`) rather than only their
-previews. The output contract/JSON Schema in the case/task is binding. Where the
+`interface-example` and `execution-contract` are organizer resources; if the case
+actually supplies them, read the actual files under `/input` (including
+`resources`/`environment`) rather than only their previews. If they are absent, proceed
+from the case/task and do not burn turns searching `/app`. The output contract/JSON
+Schema in the case/task is binding. Where the
 contract is silent, an example result in `interface-example` can determine native field
 names, nested shapes, label fields, shortlist/ranking representation and required
 attributes. Its example rows/labels/values are illustrative and must never be screened
@@ -100,6 +102,39 @@ otherwise. If a strict schema forbids extra keys, project into the contract's fi
 and keep the broader audit information in a contract-permitted field or attached
 audit file. The SDK's optional binder/validator are documented below; the primary
 case-native result must still be checked against the actual contract and source files.
+
+For v1.4's primary path, each unique version/work is screened once against required/priority
+criteria, then the decision is propagated to its duplicate occurrences. A focused second
+pass checks evidence-to-label consistency and the top-k/cutoff boundary. When no `k` is
+given, do not invent a 20% cut: `shortlist` lists all eligible representatives in priority
+order (or the full eligible list the task asks for). Only an explicit k may truncate it.
+Evidence from a supplied/extracted source should name `source_file` and a page/line
+locator; naming the file without matching content can be an attribution error, even if
+the quote appears elsewhere.
+
+## 2c. Fallback structure when the case defines no clear contract (v1.4)
+
+Prefer the native fields whenever they exist; the fallback never overrides them.
+
+- Top level: `case_id`, `status`, `status_reason`, `research_question`, `k`/`top_k` only
+  when the case gives one, `records` (one row per input occurrence), `shortlist`
+  (ordered, deduplicated eligible representative ids), optional full `ranking`,
+  `query_runs` when queries were supplied/required, `rank_metric` when a metric order is
+  explicitly defined, `counts`, `dedup_summary`, `duplicate_groups`,
+  `prior_labels`/`conflicts`, `review_queue`, `uncertainty`, `limitations`, `assumptions`,
+  `case_standard`, `evidence_log`, `change_record`.
+- Per occurrence: `record_id`/`id` (original; same-id occurrences also carry
+  `occurrence_id`), `work_unit_id`, `member_ids`, query/source position,
+  `title`/`authors`/`year`/`venue`/`doi`, `source_file`, the case's label field(s),
+  `decision`, `relevance_level`, `evidence_role`, `required_checks`, `priority_matches`,
+  `scores`/`score`, `confidence`, `rationale`,
+  `evidence[{quote,field|source_file,source_locator,page/line}]`, `prior_labels`/`opinions`,
+  `duplicate_of`/`canonical_id`/`relation`, `is_representative`, `fixture`,
+  `uncertainty_note`.
+- Full `ranking[]` items: `rank`, `work_unit_id`/`id`, `decision`, `score`,
+  `priority_zone` only when the case declares k, `tie_break_reason`.
+- If a strict schema forbids extra keys, keep only native/permitted fields or move the
+  audit to a contract-permitted field or separate attachment.
 
 ## 3. Mapping order per field
 

@@ -5,9 +5,9 @@ benchmark data and not prepared answers. All authors, journals, titles, records 
 DOIs are invented (DOIs start with `10.5555/`); the labels, duplicate exports and
 conflicting opinions are synthetic fixtures used to test SiftRank's mechanics.
 
-> **v1.3 note:** these examples and `scripts/selftest.py` exercise the original
+> **v1.4 note:** these examples and `scripts/selftest.py` exercise the original
 > judgment-card + deterministic pipeline (now the optional audited path). The default
-> v1.3 path is direct case-native authoring in `SKILL.md`, checked by `scripts/screen.py validate`;
+> v1.4 path is direct evidence-first authoring in `SKILL.md`, checked by `scripts/screen.py validate`;
 > a direct `result.json` can also be validated against any of these synthetic inputs.
 
 ## Cases
@@ -74,9 +74,9 @@ python3 scripts/screen.py check   --input /tmp/sr/input --work /tmp/sr/work --ou
 - Contract fields mapped: 15 exact, status enum mapped to `answered`, `duplicates`
   alias → `duplicate_groups`, `report_file` → `screening-report.md`; unresolved none.
 
-## Direct case-native minimal example (synthetic, v1.3 primary path)
+## Direct case-native minimal example (synthetic, v1.3/v1.4 primary path)
 
-This is an **invented illustration** of the v1.3 direct path; it is not an official
+This is an **invented illustration** of the direct path; it is not an official
 case, schema or answer. At runtime the actual `interface-example`/`output_contract`
 decides field names; the example only shows the expected properties (case labels,
 occurrence rows, deduplicated shortlist, query ledger, source-grounded evidence).

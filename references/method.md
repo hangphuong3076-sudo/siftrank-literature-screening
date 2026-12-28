@@ -1,4 +1,4 @@
-> **v1.3 note:** the default path is direct case-native authoring described in `SKILL.md`; this
+> **v1.4 note:** the default path is direct evidence-first authoring described in `SKILL.md`; this
 > document explains the shared rules and the optional deterministic pipeline
 > (`prepare → cards → assemble → commit → check`). Direct results are checked by
 > `screen.py validate`; case-provided standards/labels and output contracts always
@@ -21,7 +21,8 @@ review.
 Public evidence on this challenge shows two different ceilings: keyword/rule engines
 that decide relevance themselves plateaued around 60–65, while solutions that made the
 **agent** judge each abstract and write the result directly reached 71–72, with scripts
-kept optional for validation. Our own v1.0 mandatory pipeline scored 65; the public
+kept optional for validation. Our own v1.0 mandatory pipeline scored 65 and v1.3's
+native-feature push scored 71; the public
 `wuhedfdfd` trajectory reports 65 → 64 (more fields/scripts) → 69.67 (GitHub link) →
 71 (delete the intermediate layer, shrink the main Skill, direct result.json). The
 lesson is structural, not a
@@ -34,7 +35,7 @@ The **optional audited pipeline** therefore:
 - generates a **proposed** result, never silently crossing into the final deliverable;
 - re-reads the committed result and the input in an independent `check`.
 
-The **v1.3 primary path** does not use this card pipeline: the agent authors the
+The **v1.4 primary path** does not use this card pipeline: the agent authors the
 case-native result directly and may optionally run `screen.py validate`; the legacy
 pipeline remains available for cases that benefit from its fixed computation and
 independent check. The pipeline's only escape hatch, when the agent has not judged some
@@ -377,6 +378,15 @@ base/skill comparison itself; participants must not invent benchmark numbers.
   result must stay honest about the limitation.
 - Contract binding covers common forms but cannot know an arbitrary semantic contract;
   unresolved fields are flagged for the agent, never silently invented.
+- Source-file validation can bind a quote to the named document or a matching extracted
+  file, but it cannot prove that the quoted words appear on the stated page, nor can it
+  determine which candidate a sentence in a shared/combined transcript belongs to.
+  Extraction should keep one file per source and retain page/line markers. An extracted
+  filename with an unusual suffix may not be recognized and will remain an unverified
+  warning rather than being guessed. A missing input source must be disclosed (or the
+  result marked partial/failed); without extracted text a PDF cannot be checked.
+  A `source_file` naming a JSON/CSV query export is treated as data/raw input, not a
+  document source; such a quote is not counted as source-verified.
 
 ## 14. Case-native quantitative ranking, queries and source files (v1.3)
 
@@ -425,5 +435,52 @@ location) and cite the original file plus page/line/table alongside any extracte
 Only text actually read is evidence. If extraction fails or permissions block access,
 record the scope and keep affected conclusions pending/partial rather than guessing.
 `screen.py validate` can read extracted `.txt`/`.md` files under `work/extracted/`
-when checking quotes, but it does not OCR PDFs itself; source-file and native-contract
-checks remain the primary authority.
+when checking quotes. In v1.4 it binds a declared `source_file` to the supplied text
+or to an extracted file whose name corresponds to it, respecting paths and rejecting
+same-prefix collisions (`paper` vs `paper-other`). An explicit per-item source is
+used before any record-level source union. A quote absent from matching supplied or
+extracted text is an error even if the same words occur elsewhere; a PDF-only source
+with no extracted text is left as a page-level manual check. It does not OCR PDFs itself;
+source-file and native-contract checks remain the primary authority.
+
+## 15. Evidence-first two-pass screening (v1.4)
+
+v1.2's direct-result workflow scored 72, while adding a large native-delivery checklist
+in v1.3 scored 71. We therefore keep the native interface, occurrence ledger, shortlist,
+query, prior-label and metric capabilities **only where the case actually defines them**,
+and spend the saved effort on judgment quality:
+
+1. **Criteria before labels.** Keep **all** required eligibility conditions from the
+   case's own standard; only when none are stated, derive 2–6 from the research question
+   and record that in `assumptions`. Priority conditions may be listed compactly but all
+   count in ordering; never promote a priority condition to required or drop a required
+   one. A required mismatch supported by a quote excludes; an unresolved required
+   condition goes to review unless independent evidence excludes. Each unique version is
+   checked once with an exact anchor; duplicate exports of the same version inherit the
+   decision, while different versions (or different reports of one study) may have
+   different labels and must show their differing evidence.
+2. **One complete pass.** Produce a full-coverage draft using the case labels, case
+   ranking/metric rules and source evidence.
+3. **A focused adversarial pass, not a second rewrite.** Re-read each non-pending label
+   against its criterion and quote, in both directions (does the excerpt really support
+   the object/design/outcome, and did a title-keyword miss cause a false exclusion?).
+   Check pending records against material already supplied, and re-check only the top-k
+   boundary, cutoffs, ties and same-version duplicate groups (not different versions or
+   different reports of one study). Record what changed.
+4. **Default shortlist.** If the case gives k, obey it. If it asks for the full eligible
+   list, or gives no k, include all eligible representatives in priority order instead
+   of imposing an arbitrary 20% cap; state this in `assumptions`/`ranking_rules`.
+5. **Fallback ranking.** When the case provides no ranking rule, use one stated order:
+   eligibility/decision layer → `evidence_role` → priority matches → five-facet score
+   descending → publication stage only if the case prefers it → year descending →
+   normalized title → input order. The five 0–2 facets are
+   `research_question_fit`, `population_fit`, `method_fit`, `evidence_fit`, `time_fit`
+   (0 = contradicting/clearly out of scope, 1 = partial/indirect/unclear, 2 = explicit
+   match; `time_fit` 2 means in window or no time limit). Set `conflict_flag=1` only for
+   an **unresolved** standard/opinion conflict, not a disagreement resolved by evidence.
+   The case's ordering, weights or metric always override this fallback.
+
+The two-pass procedure is an agent protocol, not an automatic second rater or a claim of
+inter-annotator agreement. Its visible record is `change_record` plus the per-record
+criteria/evidence fields. It is intended to reduce title-bait and confirmation errors on
+a small fixed case; it is not a guarantee of hidden-case correctness.
